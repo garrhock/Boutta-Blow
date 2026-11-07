@@ -3,18 +3,26 @@ using UnityEngine.InputSystem;
 using KinematicCharacterController;
 
 public class PlayerController : MonoBehaviour, ICharacterController {
+
+
+    // movement
     [SerializeField] private KinematicCharacterMotor _motor;
     [SerializeField] private float _runSpeed = 7f;
     [SerializeField] private float _gravity = 30f;
-
-    // === jumping ===
     [SerializeField] private float _jumpHeight = 2f;
     [SerializeField] private float _doubleJumpHeight = 1.5f;
 
+    // camera
+    [SerializeField] private Transform _cameraTarget;
+    [SerializeField] private float _lookSensitivity = 0.1f;
+    [SerializeField] private float _lookPitchLimit = 75f;
 
+    private InputAction _lookAction;
+    private float _yaw;
+    private float _pitch;
+
+    //movement
     private InputAction _moveAction;
-
-    // ==== jump =====
     private InputAction _jumpAction;
     private bool _isJumping;
     private bool _hasDoubleJumped;
@@ -24,10 +32,21 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _motor.CharacterController = this;
         _moveAction = InputSystem.actions.FindAction("Player/Move");
         _jumpAction = InputSystem.actions.FindAction("Player/Jump");
+
+        _lookAction = InputSystem.actions.FindAction("Player/Look");
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
     }
     void Update() {
+        var lookInput = _lookAction.ReadValue<Vector2>() * _lookSensitivity;
+        _yaw += lookInput.x;
+        _pitch = Mathf.Clamp(_pitch - lookInput.y, -_lookPitchLimit, _lookPitchLimit);
+        _cameraTarget.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
+
         var moveInput = _moveAction.ReadValue<Vector2>();
-        _moveDirection = new Vector3(moveInput.x, 0f, moveInput.y);
+        var cameraYaw = Quaternion.Euler(0f, _yaw, 0f);
+        _moveDirection = cameraYaw * new Vector3(moveInput.x, 0f, moveInput.y);
+
         if (_jumpAction.WasPressedThisFrame()) _isJumping = true;
     }
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
