@@ -11,6 +11,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private float _gravity = 30f;
     [SerializeField] private float _jumpHeight = 2f;
     [SerializeField] private float _doubleJumpHeight = 1.5f;
+    [SerializeField] private float _sprintSpeed = 12f;
 
     // camera
     [SerializeField] private Transform _cameraTarget;
@@ -24,14 +25,17 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     //movement
     private InputAction _moveAction;
     private InputAction _jumpAction;
+    private InputAction _sprintAction;
     private bool _isJumping;
     private bool _hasDoubleJumped;
+    private bool _isSprinting;
     private Vector3 _moveDirection;
 
     private void Awake() {
         _motor.CharacterController = this;
         _moveAction = InputSystem.actions.FindAction("Player/Move");
         _jumpAction = InputSystem.actions.FindAction("Player/Jump");
+        _sprintAction = InputSystem.actions.FindAction("Player/Sprint");
 
         _lookAction = InputSystem.actions.FindAction("Player/Look");
         Cursor.lockState = CursorLockMode.Locked;
@@ -48,9 +52,11 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _moveDirection = cameraYaw * new Vector3(moveInput.x, 0f, moveInput.y);
 
         if (_jumpAction.WasPressedThisFrame()) _isJumping = true;
+        _isSprinting = _sprintAction.IsPressed();
     }
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
         var verticalSpeed = currentVelocity.y - _gravity * deltaTime;
+        var moveSpeed = _runSpeed;
         var isGrounded = _motor.GroundingStatus.IsStableOnGround;
         if (isGrounded) verticalSpeed = 0f;
         if (isGrounded) _hasDoubleJumped = false;
@@ -64,7 +70,9 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         }
         _isJumping = false;
 
-        currentVelocity = _moveDirection * _runSpeed;
+        if (_isSprinting) moveSpeed = _sprintSpeed;
+
+        currentVelocity = _moveDirection * moveSpeed;
         currentVelocity.y = verticalSpeed;
     }
 
