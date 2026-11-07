@@ -6,6 +6,7 @@ public class PlayerController : MonoBehaviour, ICharacterController
 {
     [SerializeField] private KinematicCharacterMotor _motor;
     [SerializeField] private float _runSpeed = 7f;
+    [SerializeField] private float _gravity = 30f;
 
     private InputAction _moveAction;
     private Vector3 _moveDirection;
@@ -22,7 +23,11 @@ public class PlayerController : MonoBehaviour, ICharacterController
     }
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime)
     {
+        var verticalSpeed = currentVelocity.y - _gravity * deltaTime;
+        if (_motor.GroundingStatus.IsStableOnGround) verticalSpeed = 0f;
+
         currentVelocity = _moveDirection * _runSpeed;
+        currentVelocity.y = verticalSpeed;
     }
 
     public void UpdateRotation(ref Quaternion currentRotation, float deltaTime) { }
