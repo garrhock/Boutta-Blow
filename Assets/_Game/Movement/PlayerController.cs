@@ -12,6 +12,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private float _jumpHeight = 2f;
     [SerializeField] private float _doubleJumpHeight = 1.5f;
     [SerializeField] private float _sprintSpeed = 12f;
+    [SerializeField] private float _crouchSpeed = 4f;
 
     // camera
     [SerializeField] private Transform _cameraTarget;
@@ -26,9 +27,11 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private InputAction _moveAction;
     private InputAction _jumpAction;
     private InputAction _sprintAction;
+    private InputAction _crouchAction;
     private bool _isJumping;
     private bool _hasDoubleJumped;
     private bool _isSprinting;
+    private bool _isCrouching;
     private Vector3 _moveDirection;
 
     private void Awake() {
@@ -36,6 +39,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _moveAction = InputSystem.actions.FindAction("Player/Move");
         _jumpAction = InputSystem.actions.FindAction("Player/Jump");
         _sprintAction = InputSystem.actions.FindAction("Player/Sprint");
+        _crouchAction = InputSystem.actions.FindAction("Player/Crouch");
 
         _lookAction = InputSystem.actions.FindAction("Player/Look");
         Cursor.lockState = CursorLockMode.Locked;
@@ -53,6 +57,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
 
         if (_jumpAction.WasPressedThisFrame()) _isJumping = true;
         _isSprinting = _sprintAction.IsPressed();
+        _isCrouching = _crouchAction.IsPressed();
     }
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
         var verticalSpeed = currentVelocity.y - _gravity * deltaTime;
@@ -71,6 +76,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _isJumping = false;
 
         if (_isSprinting) moveSpeed = _sprintSpeed;
+        if (_isCrouching && isGrounded) moveSpeed = _crouchSpeed;
 
         currentVelocity = _moveDirection * moveSpeed;
         currentVelocity.y = verticalSpeed;
