@@ -14,6 +14,15 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private float _sprintSpeed = 12f;
     [SerializeField] private float _crouchSpeed = 4f;
 
+    // ===== Sliding
+    [SerializeField] private float _slideMinSpeed = 8f;
+    [SerializeField] private float _slideBoost = 3f;
+    [SerializeField] private float _slideBoostDecayTime = 1f;
+    [SerializeField] private float _slideJumpBoost = 2f;
+    [SerializeField] private float _speedCap = 16f;
+
+
+
     // camera
     [SerializeField] private Transform _cameraTarget;
     [SerializeField] private float _lookSensitivity = 0.1f;
@@ -32,7 +41,10 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private bool _hasDoubleJumped;
     private bool _isSprinting;
     private bool _isCrouching;
+    private bool _isSliding;
     private Vector3 _moveDirection;
+
+    private bool IsGrounded => _motor.GroundingStatus.IsStableOnGround;
 
     private void Awake() {
         _motor.CharacterController = this;
@@ -60,26 +72,69 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _isCrouching = _crouchAction.IsPressed();
     }
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
-        var verticalSpeed = currentVelocity.y - _gravity * deltaTime;
-        var moveSpeed = _runSpeed;
-        var isGrounded = _motor.GroundingStatus.IsStableOnGround;
-        if (isGrounded) verticalSpeed = 0f;
-        if (isGrounded) _hasDoubleJumped = false;
+        var verticalSpeed = GetVerticalSpeed(currentVelocity.y, deltaTime);
+        var horizontalVelocity = new Vector3(currentVelocity.x, 0f, currentVelocity.z);
 
-        if (_isJumping && isGrounded) {
+        TrySlide(ref horizontalVelocity);
+        TryJump(ref verticalSpeed, ref horizontalVelocity);
+        horizontalVelocity = GetHorizontalVelocity(horizontalVelocity, deltaTime);
+
+        currentVelocity = Vector3.ClampMagnitude(horizontalVelocity, _speedCap);
+        currentVelocity.y = verticalSpeed;
+    }
+
+    private float GetMoveSpeed(float currentSpeed) {
+        var moveSpeed = _runSpeed;
+        if (_isSprinting) moveSpeed = _sprintSpeed;
+        if (_isCrouching && IsGrounded) moveSpeed = _crouchSpeed;
+        if (!IsGrounded) moveSpeed = Mathf.Max(moveSpeed, currentSpeed);
+        return moveSpeed;
+    }
+
+    private float GetVerticalSpeed(float currentVerticalSpeed, float deltaTime) {
+        if (IsGrounded) return 0f;
+        return currentVerticalSpeed - _gravity * deltaTime;
+    }
+
+    private void TrySlide(ref Vector3 horizontalVelocity) {
+        var fastEnough = horizontalVelocity.magnitude >= _slideMinSpeed;
+        if (!_isCrouching || !IsGrounded || _isSliding || !fastEnough) return;
+
+        _isSliding = true;
+        horizontalVelocity += horizontalVelocity.normalized * _slideBoost;
+    }
+
+    private void TryJump(ref float verticalSpeed, ref Vector3 horizontalVelocity) {
+        if (IsGrounded) _hasDoubleJumped = false;
+
+        if (_isJumping && IsGrounded) {
             verticalSpeed = Mathf.Sqrt(2f * _gravity * _jumpHeight);
             _motor.ForceUnground();
+            if (_isSliding) horizontalVelocity += horizontalVelocity.normalized * _slideJumpBoost;
         } else if (_isJumping && !_hasDoubleJumped) {
             verticalSpeed = Mathf.Sqrt(2f * _gravity * _doubleJumpHeight);
             _hasDoubleJumped = true;
         }
+
         _isJumping = false;
+    }
 
-        if (_isSprinting) moveSpeed = _sprintSpeed;
-        if (_isCrouching && isGrounded) moveSpeed = _crouchSpeed;
+    private Vector3 GetHorizontalVelocity(Vector3 horizontalVelocity, float deltaTime) {
+        var currentSpeed = horizontalVelocity.magnitude;
 
-        currentVelocity = _moveDirection * moveSpeed;
-        currentVelocity.y = verticalSpeed;
+        var isTooSlowToSlide = currentSpeed <= _crouchSpeed;
+        var shouldStopSliding = !_isCrouching || !IsGrounded || isTooSlowToSlide;
+        if (shouldStopSliding) _isSliding = false;
+
+        if (_isSliding) {
+            var slowdownPerSecond = _slideBoost / _slideBoostDecayTime;
+            return Vector3.MoveTowards(horizontalVelocity, Vector3.zero, slowdownPerSecond * deltaTime);
+        }
+
+        var isCoastingInAir = !IsGrounded && _moveDirection == Vector3.zero;
+        if (isCoastingInAir) return horizontalVelocity;
+
+        return _moveDirection * GetMoveSpeed(currentSpeed);
     }
 
     public void UpdateRotation(ref Quaternion currentRotation, float deltaTime) { }
