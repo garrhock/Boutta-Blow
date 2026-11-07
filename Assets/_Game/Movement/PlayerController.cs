@@ -6,14 +6,18 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private KinematicCharacterMotor _motor;
     [SerializeField] private float _runSpeed = 7f;
     [SerializeField] private float _gravity = 30f;
+
+    // === jumping ===
     [SerializeField] private float _jumpHeight = 2f;
+    [SerializeField] private float _doubleJumpHeight = 1.5f;
+
 
     private InputAction _moveAction;
 
     // ==== jump =====
     private InputAction _jumpAction;
     private bool _isJumping;
-
+    private bool _hasDoubleJumped;
     private Vector3 _moveDirection;
 
     private void Awake() {
@@ -28,11 +32,16 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     }
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
         var verticalSpeed = currentVelocity.y - _gravity * deltaTime;
-        if (_motor.GroundingStatus.IsStableOnGround) verticalSpeed = 0f;
+        var isGrounded = _motor.GroundingStatus.IsStableOnGround;
+        if (isGrounded) verticalSpeed = 0f;
+        if (isGrounded) _hasDoubleJumped = false;
 
-        if (_isJumping && _motor.GroundingStatus.IsStableOnGround) {
+        if (_isJumping && isGrounded) {
             verticalSpeed = Mathf.Sqrt(2f * _gravity * _jumpHeight);
             _motor.ForceUnground();
+        } else if (_isJumping && !_hasDoubleJumped) {
+            verticalSpeed = Mathf.Sqrt(2f * _gravity * _doubleJumpHeight);
+            _hasDoubleJumped = true;
         }
         _isJumping = false;
 
