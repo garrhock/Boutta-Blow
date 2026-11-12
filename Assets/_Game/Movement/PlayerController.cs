@@ -43,7 +43,17 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private float _slideBoost = 3f;
     [SerializeField] private float _slideBoostDecayTime = 1f;
     [SerializeField] private float _slideJumpBoost = 2f;
+    [Tooltip("Hard ceiling on horizontal speed (m/s), so level design can rely on max jump distances.")]
     [SerializeField] private float _speedCap = 16f;
+
+    // ===== Momentum
+    [Tooltip("How fast speed above your run/sprint speed drains on the ground while holding forward (m/s^2). Low = earned speed lingers.")]
+    [SerializeField] private float _overSpeedDrain = 4f;
+    [Tooltip("Seconds after landing where ground friction is skipped, so jumping right away keeps speed (hop).")]
+    [SerializeField] private float _hopWindow = 0.1f;
+    [Tooltip("Fraction of horizontal speed lost on each hop. 0.05 = 5%, so hop chains slowly bleed speed.")]
+    [Range(0f, 1f)]
+    [SerializeField] private float _hopSpeedLoss = 0.05f;
 
 
 
@@ -63,6 +73,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private InputAction _crouchAction;
     private float _jumpBufferTimer;
     private float _coyoteTimer;
+    private float _timeSinceLanded;
     private bool _isJumpHeld;
     private bool _hasDoubleJumped;
     private bool _isSprinting;
@@ -101,6 +112,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
         var verticalSpeed = GetVerticalSpeed(currentVelocity.y, deltaTime);
         var horizontalVelocity = new Vector3(currentVelocity.x, 0f, currentVelocity.z);
+        _timeSinceLanded = IsGrounded ? _timeSinceLanded + deltaTime : 0f;
 
         TrySlide(ref horizontalVelocity);
         TryJump(ref verticalSpeed, ref horizontalVelocity, deltaTime);
@@ -153,6 +165,9 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         if (_coyoteTimer > 0f) {
             verticalSpeed = Mathf.Sqrt(2f * _gravity * _jumpHeight);
             _motor.ForceUnground();
+
+            if (IsInHopWindow) horizontalVelocity *= 1f - _hopSpeedLoss;
+
             if (_isSliding) horizontalVelocity += horizontalVelocity.normalized * _slideJumpBoost;
         } else if (!_hasDoubleJumped) {
             verticalSpeed = Mathf.Sqrt(2f * _gravity * _doubleJumpHeight);
@@ -181,10 +196,22 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         if (!IsGrounded) return ApplyAirAccel(horizontalVelocity, deltaTime);
 
         var target = _moveDirection * GetMoveSpeed();
+        var targetSpeed = target.magnitude;
+
+        // Keep momentum while moving above the target speed.
+        var isKeepingMomentum = currentSpeed > targetSpeed && Vector3.Dot(horizontalVelocity, _moveDirection) > 0f;
+        if (isKeepingMomentum) {
+            var steered = Vector3.MoveTowards(horizontalVelocity, _moveDirection.normalized * currentSpeed, _groundAccel * deltaTime);
+            var drain = IsInHopWindow ? 0f : _overSpeedDrain;
+            return steered.normalized * Mathf.MoveTowards(currentSpeed, targetSpeed, drain * deltaTime);
+        }
+
         // Use friction when slowing down and acceleration when speeding up or turning.
-        var rate = target.magnitude < currentSpeed ? _groundFriction : _groundAccel;
+        var rate = targetSpeed < currentSpeed ? _groundFriction : _groundAccel;
         return Vector3.MoveTowards(horizontalVelocity, target, rate * deltaTime);
     }
+
+    private bool IsInHopWindow => IsGrounded && _timeSinceLanded < _hopWindow;
 
     private Vector3 ApplyAirAccel(Vector3 horizontalVelocity, float deltaTime) {
         var speedAlongInput = Vector3.Dot(horizontalVelocity, _moveDirection);
