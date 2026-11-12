@@ -14,6 +14,20 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private float _sprintSpeed = 12f;
     [SerializeField] private float _crouchSpeed = 4f;
 
+    // ===== Acceleration
+    [Tooltip("How fast you reach target speed on the ground in m/s^2. higher values feel snappier.")]
+    [SerializeField] private float _groundAccel = 60f;
+    [Tooltip("How fast you slow down on the ground when releasing input or going over target speed in m/s^2.")]
+    [SerializeField] private float _groundFriction = 40f;
+    [Tooltip("How much you can steer/speed up in the air in m/s^2.")]
+    [SerializeField] private float _airAccel = 25f;
+
+    // ===== Jump forgiveness
+    [Tooltip("Seconds after walking off a ledge where a jump still counts as a ground jump.")]
+    [SerializeField] private float _coyoteTime = 0.1f;
+    [Tooltip("Seconds a jump press is remembered before landing, so early presses still jump.")]
+    [SerializeField] private float _jumpBufferTime = 0.1f;
+
     // ===== Sliding
     [SerializeField] private float _slideMinSpeed = 8f;
     [SerializeField] private float _slideBoost = 3f;
@@ -37,7 +51,8 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private InputAction _jumpAction;
     private InputAction _sprintAction;
     private InputAction _crouchAction;
-    private bool _isJumping;
+    private float _jumpBufferTimer;
+    private float _coyoteTimer;
     private bool _hasDoubleJumped;
     private bool _isSprinting;
     private bool _isCrouching;
@@ -67,7 +82,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         var cameraYaw = Quaternion.Euler(0f, _yaw, 0f);
         _moveDirection = cameraYaw * new Vector3(moveInput.x, 0f, moveInput.y);
 
-        if (_jumpAction.WasPressedThisFrame()) _isJumping = true;
+        if (_jumpAction.WasPressedThisFrame()) _jumpBufferTimer = _jumpBufferTime;
         _isSprinting = _sprintAction.IsPressed();
         _isCrouching = _crouchAction.IsPressed();
     }
@@ -76,18 +91,17 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         var horizontalVelocity = new Vector3(currentVelocity.x, 0f, currentVelocity.z);
 
         TrySlide(ref horizontalVelocity);
-        TryJump(ref verticalSpeed, ref horizontalVelocity);
+        TryJump(ref verticalSpeed, ref horizontalVelocity, deltaTime);
         horizontalVelocity = GetHorizontalVelocity(horizontalVelocity, deltaTime);
 
         currentVelocity = Vector3.ClampMagnitude(horizontalVelocity, _speedCap);
         currentVelocity.y = verticalSpeed;
     }
 
-    private float GetMoveSpeed(float currentSpeed) {
+    private float GetMoveSpeed() {
         var moveSpeed = _runSpeed;
         if (_isSprinting) moveSpeed = _sprintSpeed;
         if (_isCrouching && IsGrounded) moveSpeed = _crouchSpeed;
-        if (!IsGrounded) moveSpeed = Mathf.Max(moveSpeed, currentSpeed);
         return moveSpeed;
     }
 
@@ -104,19 +118,32 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         horizontalVelocity += horizontalVelocity.normalized * _slideBoost;
     }
 
-    private void TryJump(ref float verticalSpeed, ref Vector3 horizontalVelocity) {
-        if (IsGrounded) _hasDoubleJumped = false;
+    private void TryJump(ref float verticalSpeed, ref Vector3 horizontalVelocity, float deltaTime) {
+        if (IsGrounded) {
+            _hasDoubleJumped = false;
+            _coyoteTimer = _coyoteTime;
+        } else {
+            _coyoteTimer -= deltaTime;
+        }
 
-        if (_isJumping && IsGrounded) {
+        // Return early if there is no jump input in the buffer.
+        if (_jumpBufferTimer <= 0f) return;
+        _jumpBufferTimer -= deltaTime;
+
+        if (_coyoteTimer > 0f) {
             verticalSpeed = Mathf.Sqrt(2f * _gravity * _jumpHeight);
             _motor.ForceUnground();
             if (_isSliding) horizontalVelocity += horizontalVelocity.normalized * _slideJumpBoost;
-        } else if (_isJumping && !_hasDoubleJumped) {
+        } else if (!_hasDoubleJumped) {
             verticalSpeed = Mathf.Sqrt(2f * _gravity * _doubleJumpHeight);
             _hasDoubleJumped = true;
+        } else {
+            return;
         }
 
-        _isJumping = false;
+        // Clear after a jump so one press can't trigger two jumps.
+        _jumpBufferTimer = 0f;
+        _coyoteTimer = 0f;
     }
 
     private Vector3 GetHorizontalVelocity(Vector3 horizontalVelocity, float deltaTime) {
@@ -131,10 +158,18 @@ public class PlayerController : MonoBehaviour, ICharacterController {
             return Vector3.MoveTowards(horizontalVelocity, Vector3.zero, slowdownPerSecond * deltaTime);
         }
 
-        var isCoastingInAir = !IsGrounded && _moveDirection == Vector3.zero;
-        if (isCoastingInAir) return horizontalVelocity;
+        if (!IsGrounded) return ApplyAirAccel(horizontalVelocity, deltaTime);
 
-        return _moveDirection * GetMoveSpeed(currentSpeed);
+        var target = _moveDirection * GetMoveSpeed();
+        // Use friction when slowing down and acceleration when speeding up or turning.
+        var rate = target.magnitude < currentSpeed ? _groundFriction : _groundAccel;
+        return Vector3.MoveTowards(horizontalVelocity, target, rate * deltaTime);
+    }
+
+    private Vector3 ApplyAirAccel(Vector3 horizontalVelocity, float deltaTime) {
+        var speedAlongInput = Vector3.Dot(horizontalVelocity, _moveDirection);
+        var add = Mathf.Clamp(GetMoveSpeed() - speedAlongInput, 0f, _airAccel * deltaTime);
+        return horizontalVelocity + _moveDirection * add;
     }
 
     public void UpdateRotation(ref Quaternion currentRotation, float deltaTime) { }
