@@ -28,6 +28,16 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [Tooltip("Seconds a jump press is remembered before landing, so early presses still jump.")]
     [SerializeField] private float _jumpBufferTime = 0.1f;
 
+    // ===== Jump shape
+    [Tooltip("Gravity multiplier while rising with jump released. Higher = shorter taps. 2.5 makes a tap about 40% of full height.")]
+    [SerializeField] private float _jumpReleaseGravityMultiplier = 2.5f;
+    [Tooltip("Gravity multiplier while falling. Above 1 makes falls snappier than rises.")]
+    [SerializeField] private float _fallGravityMultiplier = 1.6f;
+    [Tooltip("Gravity multiplier near the top of a held jump, for a brief floaty moment to aim.")]
+    [SerializeField] private float _apexGravityMultiplier = 0.5f;
+    [Tooltip("Vertical speed (m/s) below which you count as being at the apex.")]
+    [SerializeField] private float _apexThreshold = 1.5f;
+
     // ===== Sliding
     [SerializeField] private float _slideMinSpeed = 8f;
     [SerializeField] private float _slideBoost = 3f;
@@ -53,6 +63,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private InputAction _crouchAction;
     private float _jumpBufferTimer;
     private float _coyoteTimer;
+    private bool _isJumpHeld;
     private bool _hasDoubleJumped;
     private bool _isSprinting;
     private bool _isCrouching;
@@ -83,6 +94,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _moveDirection = cameraYaw * new Vector3(moveInput.x, 0f, moveInput.y);
 
         if (_jumpAction.WasPressedThisFrame()) _jumpBufferTimer = _jumpBufferTime;
+        _isJumpHeld = _jumpAction.IsPressed();
         _isSprinting = _sprintAction.IsPressed();
         _isCrouching = _crouchAction.IsPressed();
     }
@@ -107,7 +119,15 @@ public class PlayerController : MonoBehaviour, ICharacterController {
 
     private float GetVerticalSpeed(float currentVerticalSpeed, float deltaTime) {
         if (IsGrounded) return 0f;
-        return currentVerticalSpeed - _gravity * deltaTime;
+        return currentVerticalSpeed - _gravity * GetGravityMultiplier(currentVerticalSpeed) * deltaTime;
+    }
+
+    // Rising while held uses plain gravity so a full hold reaches exactly _jumpHeight.
+    private float GetGravityMultiplier(float verticalSpeed) {
+        if (_isJumpHeld && Mathf.Abs(verticalSpeed) < _apexThreshold) return _apexGravityMultiplier;
+        if (verticalSpeed < 0f) return _fallGravityMultiplier;
+        if (!_isJumpHeld) return _jumpReleaseGravityMultiplier;
+        return 1f;
     }
 
     private void TrySlide(ref Vector3 horizontalVelocity) {
