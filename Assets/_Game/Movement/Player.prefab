@@ -273,6 +273,12 @@ MonoBehaviour:
   _overSpeedDrain: 4
   _hopWindow: 0.1
   _hopSpeedLoss: 0.05
+  _wallKickLayers:
+    serializedVersion: 2
+    m_Bits: 512
+  _mantleLayers:
+    serializedVersion: 2
+    m_Bits: 4294967039
   _cameraTarget: {fileID: 8631333950287012862}
   _lookSensitivity: 0.1
   _lookPitchLimit: 75

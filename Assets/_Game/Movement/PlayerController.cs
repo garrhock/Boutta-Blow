@@ -1,127 +1,230 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Serialization;
 using KinematicCharacterController;
 
 public class PlayerController : MonoBehaviour, ICharacterController {
 
     [SerializeField] private KinematicCharacterMotor _motor;
+
+    [Header("Camera")]
+    [SerializeField] private Transform _cameraTarget;
+    [SerializeField] private float _lookSensitivity = 0.1f;
+    [SerializeField] private float _lookPitchLimit = 75f;
+    [Tooltip("How fast the body turns to face its movement. Higher = snappier.")]
+    [SerializeField] private float _turnSharpness = 15f;
+
+    [Header("Ground")]
     [SerializeField] private float _runSpeed = 7f;
-    [SerializeField] private float _gravity = 30f;
-    [Tooltip("Jump height in meters. Fixed: holding jump longer does not change it.")]
-    [SerializeField] private float _jumpHeight = 3f;
-    [SerializeField] private float _doubleJumpHeight = 1.5f;
     [SerializeField] private float _sprintSpeed = 12f;
     [SerializeField] private float _crouchSpeed = 4f;
-
-    [Tooltip("How fast you reach target speed on the ground in m/s^2. higher values feel snappier.")]
+    [Tooltip("m/s². Higher = snappier.")]
     [SerializeField] private float _groundAccel = 60f;
-    [Tooltip("How fast you slow down on the ground when releasing input or going over target speed in m/s^2.")]
+    [Tooltip("m/s² slowdown when releasing input or above target speed.")]
     [SerializeField] private float _groundFriction = 40f;
-    [Tooltip("How much you can steer/speed up in the air in m/s^2.")]
+    [Tooltip("m/s² drain of speed above run/sprint speed. Low = earned speed lingers.")]
+    [SerializeField] private float _overSpeedDrain = 4f;
+    [Tooltip("Hard horizontal speed cap (m/s).")]
+    [SerializeField] private float _speedCap = 16f;
+
+    [Header("Air")]
+    [SerializeField] private float _gravity = 30f;
+    [Tooltip("m/s² of steering in the air.")]
     [SerializeField] private float _airAccel = 25f;
-
-    [Tooltip("Seconds after walking off a ledge where a jump still counts as a ground jump.")]
-    [SerializeField] private float _coyoteTime = 0.1f;
-    [Tooltip("Seconds a jump press is remembered before landing, so early presses still jump.")]
-    [SerializeField] private float _jumpBufferTime = 0.1f;
-
-    [Tooltip("Gravity multiplier while falling. Above 1 makes falls snappier than rises.")]
     [SerializeField] private float _fallGravityMultiplier = 1.6f;
-    [Tooltip("Gravity multiplier near the top of a jump, for a brief floaty moment to aim.")]
+    [Tooltip("Gravity multiplier near the apex, for a brief float.")]
     [SerializeField] private float _apexGravityMultiplier = 0.5f;
-    [Tooltip("Vertical speed (m/s) below which you count as being at the apex.")]
+    [Tooltip("Vertical speed (m/s) below which you're at the apex.")]
     [SerializeField] private float _apexThreshold = 1.5f;
 
+    [Header("Jump")]
+    [Tooltip("Meters. Holding jump doesn't change it.")]
+    [SerializeField] private float _jumpHeight = 3f;
+    [Tooltip("Seconds after leaving a ledge that a jump still counts.")]
+    [SerializeField] private float _coyoteTime = 0.1f;
+    [Tooltip("Seconds a jump press is remembered before landing.")]
+    [SerializeField] private float _jumpBufferTime = 0.1f;
+    [Tooltip("Seconds after landing without friction, so an instant re-jump keeps speed.")]
+    [SerializeField] private float _hopWindow = 0.1f;
+    [Tooltip("Fraction of speed lost per hop.")]
+    [Range(0f, 1f)]
+    [SerializeField] private float _hopSpeedLoss = 0.05f;
+
+    [Header("Air Kick")]
+    [Tooltip("Meters per kick.")]
+    [FormerlySerializedAs("_doubleJumpHeight")]
+    [SerializeField] private float _airKickHeight = 1.5f;
+    [Tooltip("Kicks per jump, refilled on landing.")]
+    [SerializeField] private int _airKicksPerJump = 2;
+    [Tooltip("Input this far (degrees) from the body's facing turns the kick into a backflip.")]
+    [SerializeField] private float _backflipInputAngle = 120f;
+    [Tooltip("Seconds the body keeps its facing during a backflip.")]
+    [SerializeField] private float _backflipFaceTime = 0.5f;
+
+    [Header("Slide & Crouch")]
     [SerializeField] private float _slideMinSpeed = 8f;
     [SerializeField] private float _slideBoost = 3f;
     [SerializeField] private float _slideBoostDecayTime = 1f;
     [SerializeField] private float _slideJumpBoost = 2f;
-    [Tooltip("How fast a slide turns toward your input, in degrees per second. Speed is kept while turning.")]
+    [Tooltip("Degrees per second a slide turns toward input.")]
     [SerializeField] private float _slideSteerSpeed = 270f;
-    [Tooltip("Hard ceiling on horizontal speed (m/s), so level design can rely on max jump distances.")]
-    [SerializeField] private float _speedCap = 16f;
+    [Tooltip("Capsule height (m) while crouching or sliding.")]
+    [SerializeField] private float _crouchHeight = 1.2f;
 
-    // Skid is just for looks: reversing at speed plays the animation, movement doesn't change.
-    [Tooltip("Minimum ground speed to trigger a skid")]
+    [Header("Skid (animation only)")]
+    [Tooltip("Minimum ground speed (m/s) to skid.")]
     [SerializeField] private float _skidMinSpeed = 6f;
-    [Tooltip("How far input must point away from your curr angle to count as reversing")]
+    [Tooltip("Input this far (degrees) from velocity counts as reversing.")]
     [SerializeField] private float _skidInputAngle = 120f;
 
-    [Tooltip("How fast speed above your run/sprint speed drains on the ground while holding forward (m/s^2). Low = earned speed lingers.")]
-    [SerializeField] private float _overSpeedDrain = 4f;
-    [Tooltip("Seconds after landing where ground friction is skipped, so jumping right away keeps speed (hop).")]
-    [SerializeField] private float _hopWindow = 0.1f;
-    [Tooltip("Fraction of horizontal speed lost on each hop. 0.05 = 5%, so hop chains slowly bleed speed.")]
-    [Range(0f, 1f)]
-    [SerializeField] private float _hopSpeedLoss = 0.05f;
+    [Header("Wall Kick")]
+    [SerializeField] private LayerMask _wallKickLayers;
+    [Tooltip("Seconds of near-still hold before sliding down.")]
+    [SerializeField] private float _wallClingTime = 0.6f;
+    [Tooltip("m/s down during the hold.")]
+    [SerializeField] private float _wallClingSlideSpeed = 1.5f;
+    [Tooltip("m/s down after the hold.")]
+    [SerializeField] private float _wallSlideSpeed = 4f;
+    [SerializeField] private float _wallKickHeight = 2.5f;
+    [SerializeField] private float _wallKickAwaySpeed = 7f;
+    [Tooltip("Seconds the body faces the wall after a kick.")]
+    [SerializeField] private float _wallKickFaceTime = 0.5f;
 
-    [SerializeField] private Transform _cameraTarget;
-    [SerializeField] private float _lookSensitivity = 0.1f;
-    [SerializeField] private float _lookPitchLimit = 75f;
-    [Tooltip("How quickly the body turns to face its movement direction. Higher = snappier; 15 turns ~90% in 0.15 s.")]
-    [SerializeField] private float _turnSharpness = 15f;
+    [Header("Mantle")]
+    [Tooltip("Leave out the Player layer.")]
+    [SerializeField] private LayerMask _mantleLayers = ~0;
+    [Tooltip("Highest ledge (m above feet) you can mantle.")]
+    [SerializeField] private float _mantleMaxHeight = 2.2f;
+    [Tooltip("Lowest ledge (m above feet) worth mantling.")]
+    [SerializeField] private float _mantleMinHeight = 0.3f;
+    [SerializeField] private float _mantleDuration = 0.35f;
+    [Tooltip("Minimum speed (m/s) coming out of a mantle.")]
+    [SerializeField] private float _mantleExitSpeed = 7f;
 
-    private InputAction _lookAction;
+    private const float SkidEndSpeed = 0.5f;
+    private const float MaxWallNormalY = 0.3f;
+    private const float WallStickSpeed = 1f; // keeps wall contact reporting while clinging
+    private const float MantleInputDot = 0.5f;
+    private const float MantleRisePortion = 0.6f;
+    private const float LedgeProbeMargin = 0.1f;
+    private const float MinLedgeNormalY = 0.7f;
+    private const float StandLift = 0.02f;
+
+    private InputAction _moveAction, _lookAction, _jumpAction, _sprintAction, _crouchAction;
+    private Vector3 _moveDirection;
     private float _yaw;
     private float _pitch;
-
-    private InputAction _moveAction;
-    private InputAction _jumpAction;
-    private InputAction _sprintAction;
-    private InputAction _crouchAction;
+    private bool _isSprinting;
+    private bool _isCrouching;
     private float _jumpBufferTimer;
     private float _coyoteTimer;
     private float _timeSinceLanded;
-    private bool _hasDoubleJumped;
-    private bool _isSprinting;
-    private bool _isCrouching;
+    private int _airKicksUsed;
+
     private bool _isSliding;
     private bool _slideBoostPending;
     private bool _isSkidding;
-    private Vector3 _moveDirection;
-    private const float SkidEndSpeed = 0.5f;
+    private bool _isCapsuleShort;
+    private bool _isHeadBlocked;
+    private float _standingHeight;
 
-    // PlayerAnimator reads these to drive the animator, so it never has to touch movement logic.
-    public bool IsGrounded => _motor.GroundingStatus.IsStableOnGround;
+    private bool _wallTouched;
+    private Vector3 _wallNormal;
+    private bool _kickWallTouched;
+    private Vector3 _kickWallNormal;
+    private bool _isWallClinging;
+    private float _wallClingTimer;
+    private bool _hasWallKicked;
+
+    private bool _isMantling;
+    private bool _mantleExitPending;
+    private float _mantleTimer;
+    private Vector3 _mantleStart;
+    private Vector3 _mantleTarget;
+    private Vector3 _mantleExitVelocity;
+
+    private Vector3 _faceDirection;
+    private float _faceTimer;
+    private readonly Collider[] _overlapBuffer = new Collider[8];
+
+    public event System.Action<bool> AirKicked; // true = backflip
+    public event System.Action WallKicked;
+
     public Vector3 Velocity => _motor.BaseVelocity;
-    public bool IsSliding => _isSliding;
-    public bool IsCrouching => _isCrouching;
-    public bool HasDoubleJumped => _hasDoubleJumped;
-
-    // An event instead of a bool so the flip can play as a one-shot trigger right when the air jump fires.
-    public event System.Action DoubleJumped;
+    public bool IsGrounded => _motor.GroundingStatus.IsStableOnGround;
     public bool HasMoveInput => _moveDirection.sqrMagnitude > 0.01f;
+    public bool IsCrouching => IsCrouchHeld;
+    public bool IsSliding => _isSliding;
     public bool IsSkidding => _isSkidding;
+    public bool IsWallClinging => _isWallClinging;
+    public bool IsMantling => _isMantling;
+    public float MantleLedgeY => _mantleTarget.y;
+    public bool HasUsedAirMove => _airKicksUsed > 0 || _isWallClinging || _hasWallKicked || _isMantling;
+
+    // No room to stand keeps you crouched.
+    private bool IsCrouchHeld => _isCrouching || _isHeadBlocked;
+    private bool IsInHopWindow => IsGrounded && _timeSinceLanded < _hopWindow;
 
     private void Awake() {
         _motor.CharacterController = this;
+        _standingHeight = _motor.Capsule.height;
         _moveAction = InputSystem.actions.FindAction("Player/Move");
+        _lookAction = InputSystem.actions.FindAction("Player/Look");
         _jumpAction = InputSystem.actions.FindAction("Player/Jump");
         _sprintAction = InputSystem.actions.FindAction("Player/Sprint");
         _crouchAction = InputSystem.actions.FindAction("Player/Crouch");
-
-        _lookAction = InputSystem.actions.FindAction("Player/Look");
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
     }
-    void Update() {
+
+    private void Update() {
         var lookInput = _lookAction.ReadValue<Vector2>() * _lookSensitivity;
         _yaw += lookInput.x;
         _pitch = Mathf.Clamp(_pitch - lookInput.y, -_lookPitchLimit, _lookPitchLimit);
 
         var moveInput = _moveAction.ReadValue<Vector2>();
-        var cameraYaw = Quaternion.Euler(0f, _yaw, 0f);
-        _moveDirection = cameraYaw * new Vector3(moveInput.x, 0f, moveInput.y);
+        _moveDirection = Quaternion.Euler(0f, _yaw, 0f) * new Vector3(moveInput.x, 0f, moveInput.y);
 
         if (_jumpAction.WasPressedThisFrame()) _jumpBufferTimer = _jumpBufferTime;
         _isSprinting = _sprintAction.IsPressed();
         _isCrouching = _crouchAction.IsPressed();
     }
 
+    // Runs after KCC rotates the body, so the camera only follows the mouse.
     private void LateUpdate() {
         _cameraTarget.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
     }
+
+    // Before movement, so a blocked head counts as crouching this same tick.
+    public void BeforeCharacterUpdate(float deltaTime) {
+        var wantShort = _isCrouching && (IsGrounded || _isSliding);
+        if (wantShort) {
+            _isHeadBlocked = false;
+            if (!_isCapsuleShort) SetCapsuleHeight(_crouchHeight);
+            _isCapsuleShort = true;
+            return;
+        }
+        if (!_isCapsuleShort) return;
+
+        SetCapsuleHeight(_standingHeight);
+        _isHeadBlocked = _motor.CharacterOverlap(_motor.TransientPosition, _motor.TransientRotation, _overlapBuffer, _motor.CollidableLayers, QueryTriggerInteraction.Ignore) > 0;
+        if (_isHeadBlocked) SetCapsuleHeight(_crouchHeight);
+        _isCapsuleShort = _isHeadBlocked;
+    }
+
+    public void UpdateRotation(ref Quaternion currentRotation, float deltaTime) {
+        var facing = _faceTimer > 0f ? _faceDirection : Vector3.ProjectOnPlane(_motor.BaseVelocity, Vector3.up);
+        if (facing.sqrMagnitude < 0.01f) return;
+
+        var target = Quaternion.LookRotation(facing, Vector3.up);
+        currentRotation = Quaternion.Slerp(currentRotation, target, 1f - Mathf.Exp(-_turnSharpness * deltaTime));
+    }
+
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
+        _faceTimer -= deltaTime;
+        if (UpdateMantle(ref currentVelocity, deltaTime)) return;
+        if (UpdateWallCling(ref currentVelocity, deltaTime)) return;
+
         var verticalSpeed = GetVerticalSpeed(currentVelocity.y, deltaTime);
         var horizontalVelocity = new Vector3(currentVelocity.x, 0f, currentVelocity.z);
         _timeSinceLanded = IsGrounded ? _timeSinceLanded + deltaTime : 0f;
@@ -135,26 +238,99 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         currentVelocity.y = verticalSpeed;
     }
 
-    private float GetMoveSpeed() {
-        var moveSpeed = _runSpeed;
-        if (_isSprinting) moveSpeed = _sprintSpeed;
-        if (_isCrouching && IsGrounded) moveSpeed = _crouchSpeed;
-        return moveSpeed;
+    private bool UpdateMantle(ref Vector3 velocity, float deltaTime) {
+        var touched = _wallTouched;
+        _wallTouched = false;
+
+        // Tick after the climb: collisions back on, keep momentum over the top.
+        if (_mantleExitPending) {
+            _mantleExitPending = false;
+            _isMantling = false;
+            velocity = _mantleExitVelocity;
+            return false;
+        }
+
+        if (!_isMantling) {
+            if (!touched || IsGrounded || _isWallClinging) return false;
+            if (Vector3.Dot(_moveDirection, -_wallNormal) < MantleInputDot) return false;
+            if (!TryFindLedge(out _mantleTarget)) return false;
+
+            _isMantling = true;
+            _isSliding = false;
+            _mantleTimer = 0f;
+            _mantleStart = _motor.TransientPosition;
+            var horizontalSpeed = new Vector3(velocity.x, 0f, velocity.z).magnitude;
+            _mantleExitVelocity = -_wallNormal * Mathf.Max(horizontalSpeed, _mantleExitSpeed);
+            FaceFor(-_wallNormal, _mantleDuration);
+        }
+
+        _mantleTimer += deltaTime;
+        var t = Mathf.Clamp01(_mantleTimer / _mantleDuration);
+        velocity = (MantlePoint(t) - _motor.TransientPosition) / deltaTime;
+        if (t >= 1f) _mantleExitPending = true;
+        return true;
     }
 
-    private float GetVerticalSpeed(float currentVerticalSpeed, float deltaTime) {
-        if (IsGrounded) return 0f;
-        return currentVerticalSpeed - _gravity * GetGravityMultiplier(currentVerticalSpeed) * deltaTime;
+    private bool TryFindLedge(out Vector3 standPoint) {
+        standPoint = default;
+        var probe = _motor.TransientPosition
+            - _wallNormal * (2f * _motor.Capsule.radius + LedgeProbeMargin)
+            + Vector3.up * (_mantleMaxHeight + LedgeProbeMargin);
+        var probeDistance = _mantleMaxHeight + LedgeProbeMargin - _mantleMinHeight;
+        // A wall taller than our reach puts the probe inside it, so nothing is found.
+        if (!Physics.Raycast(probe, Vector3.down, out var hit, probeDistance, _mantleLayers, QueryTriggerInteraction.Ignore)) return false;
+        if (hit.normal.y < MinLedgeNormalY) return false;
+
+        standPoint = hit.point + Vector3.up * StandLift;
+        return _motor.CharacterOverlap(standPoint, _motor.TransientRotation, _overlapBuffer, _mantleLayers, QueryTriggerInteraction.Ignore) == 0;
     }
 
-    private float GetGravityMultiplier(float verticalSpeed) {
-        if (Mathf.Abs(verticalSpeed) < _apexThreshold) return _apexGravityMultiplier;
-        if (verticalSpeed < 0f) return _fallGravityMultiplier;
-        return 1f;
+    // Rise beside the wall, then pull forward over the ledge.
+    private Vector3 MantlePoint(float t) {
+        var rise = Mathf.SmoothStep(0f, 1f, t / MantleRisePortion);
+        var forward = Mathf.SmoothStep(0f, 1f, (t - MantleRisePortion) / (1f - MantleRisePortion));
+        return new Vector3(
+            Mathf.Lerp(_mantleStart.x, _mantleTarget.x, forward),
+            Mathf.Lerp(_mantleStart.y, _mantleTarget.y, rise),
+            Mathf.Lerp(_mantleStart.z, _mantleTarget.z, forward));
+    }
+
+    private bool UpdateWallCling(ref Vector3 velocity, float deltaTime) {
+        var touched = _kickWallTouched;
+        _kickWallTouched = false;
+
+        if (IsGrounded) {
+            _isWallClinging = false;
+            _hasWallKicked = false;
+            return false;
+        }
+
+        if (_isWallClinging && !touched) _isWallClinging = false;
+        if (!_isWallClinging) {
+            if (!touched) return false;
+            _isWallClinging = true;
+            _wallClingTimer = 0f;
+            _isSliding = false;
+        }
+        FaceFor(-_kickWallNormal, _wallKickFaceTime);
+
+        if (_jumpBufferTimer > 0f) {
+            _jumpBufferTimer = 0f;
+            _isWallClinging = false;
+            _hasWallKicked = true;
+            velocity = _kickWallNormal * _wallKickAwaySpeed + Vector3.up * Mathf.Sqrt(2f * _gravity * _wallKickHeight);
+            WallKicked?.Invoke();
+            return true;
+        }
+
+        _wallClingTimer += deltaTime;
+        var slideSpeed = _wallClingTimer < _wallClingTime ? _wallClingSlideSpeed : _wallSlideSpeed;
+        velocity = Vector3.down * slideSpeed - _kickWallNormal * WallStickSpeed;
+        return true;
     }
 
     private void TrySlide(ref Vector3 horizontalVelocity) {
-        if (!_isCrouching) return;
+        if (!IsCrouchHeld) return;
         if (!_isSliding) {
             if (IsGrounded && horizontalVelocity.magnitude < _slideMinSpeed) return;
             _isSliding = true;
@@ -167,7 +343,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         if (!_slideBoostPending) return;
         _slideBoostPending = false;
 
-        // Landing into a slide follows the same speed rule as starting one on the ground.
+        // Landing into a slide follows the same speed rule as starting one.
         if (horizontalVelocity.magnitude < _slideMinSpeed) {
             _isSliding = false;
             return;
@@ -189,7 +365,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
 
     private void TryJump(ref float verticalSpeed, ref Vector3 horizontalVelocity, float deltaTime) {
         if (IsGrounded) {
-            _hasDoubleJumped = false;
+            _airKicksUsed = 0;
             _coyoteTimer = _coyoteTime;
         } else {
             _coyoteTimer -= deltaTime;
@@ -203,10 +379,16 @@ public class PlayerController : MonoBehaviour, ICharacterController {
             verticalSpeed = Mathf.Sqrt(2f * _gravity * _jumpHeight);
             if (IsInHopWindow) horizontalVelocity *= 1f - _hopSpeedLoss;
             if (_isSliding) horizontalVelocity += horizontalVelocity.normalized * _slideJumpBoost;
-        } else if (!_hasDoubleJumped) {
-            verticalSpeed = Mathf.Sqrt(2f * _gravity * _doubleJumpHeight);
-            _hasDoubleJumped = true;
-            DoubleJumped?.Invoke();
+        } else if (_airKicksUsed < _airKicksPerJump) {
+            // Stay buffered so it becomes a wall kick on contact.
+            if (IsKickableWallAhead(horizontalVelocity)) return;
+
+            verticalSpeed = Mathf.Sqrt(2f * _gravity * _airKickHeight);
+            _airKicksUsed++;
+            var bodyForward = _motor.TransientRotation * Vector3.forward;
+            var isBackflip = HasMoveInput && Vector3.Angle(bodyForward, _moveDirection) >= _backflipInputAngle;
+            if (isBackflip) FaceFor(bodyForward, _backflipFaceTime);
+            AirKicked?.Invoke(isBackflip);
         } else {
             return;
         }
@@ -215,12 +397,18 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _coyoteTimer = 0f;
     }
 
+    // Reachable before the jump buffer runs out.
+    private bool IsKickableWallAhead(Vector3 horizontalVelocity) {
+        var direction = horizontalVelocity.sqrMagnitude > 0.01f ? horizontalVelocity.normalized : _moveDirection.normalized;
+        if (direction.sqrMagnitude < 0.01f) return false;
+        var center = _motor.TransientPosition + _motor.TransientRotation * _motor.Capsule.center;
+        var reach = _motor.Capsule.radius + horizontalVelocity.magnitude * _jumpBufferTime;
+        return Physics.Raycast(center, direction, reach, _wallKickLayers, QueryTriggerInteraction.Ignore);
+    }
+
     private Vector3 GetHorizontalVelocity(Vector3 horizontalVelocity, float deltaTime) {
         var currentSpeed = horizontalVelocity.magnitude;
-
-        var isTooSlowToSlide = currentSpeed <= _crouchSpeed;
-        var shouldStopSliding = !_isCrouching || (IsGrounded && isTooSlowToSlide);
-        if (shouldStopSliding) _isSliding = false;
+        if (!IsCrouchHeld || (IsGrounded && currentSpeed <= _crouchSpeed)) _isSliding = false;
 
         if (!IsGrounded) return ApplyAirAccel(horizontalVelocity, deltaTime);
 
@@ -235,8 +423,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         var target = _moveDirection * GetMoveSpeed();
         var targetSpeed = target.magnitude;
 
-        /* over target speed and still heading forward.
-        let them steer, but wane the extra speed off. */
+        // Above target speed and still heading forward: steer, but let the extra speed drain slowly.
         var isKeepingMomentum = currentSpeed > targetSpeed && Vector3.Dot(horizontalVelocity, _moveDirection) > 0f;
         if (isKeepingMomentum) {
             var steered = Vector3.MoveTowards(horizontalVelocity, _moveDirection.normalized * currentSpeed, _groundAccel * deltaTime);
@@ -248,28 +435,52 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         return Vector3.MoveTowards(horizontalVelocity, target, rate * deltaTime);
     }
 
-    private bool IsInHopWindow => IsGrounded && _timeSinceLanded < _hopWindow;
-
     private Vector3 ApplyAirAccel(Vector3 horizontalVelocity, float deltaTime) {
         var speedAlongInput = Vector3.Dot(horizontalVelocity, _moveDirection);
         var add = Mathf.Clamp(GetMoveSpeed() - speedAlongInput, 0f, _airAccel * deltaTime);
         return horizontalVelocity + _moveDirection * add;
     }
 
-    // Make the body follow movement, not the camera
-    public void UpdateRotation(ref Quaternion currentRotation, float deltaTime) {
-        var horizontalVelocity = Vector3.ProjectOnPlane(_motor.BaseVelocity, Vector3.up);
-        if (horizontalVelocity.sqrMagnitude < 0.01f) return;
-
-        var target = Quaternion.LookRotation(horizontalVelocity, Vector3.up);
-        currentRotation = Quaternion.Slerp(currentRotation, target, 1f - Mathf.Exp(-_turnSharpness * deltaTime));
+    private float GetMoveSpeed() {
+        if (IsCrouchHeld && IsGrounded) return _crouchSpeed;
+        return _isSprinting ? _sprintSpeed : _runSpeed;
     }
-    public void BeforeCharacterUpdate(float deltaTime) { }
+
+    private float GetVerticalSpeed(float currentVerticalSpeed, float deltaTime) {
+        if (IsGrounded) return 0f;
+        return currentVerticalSpeed - _gravity * GetGravityMultiplier(currentVerticalSpeed) * deltaTime;
+    }
+
+    private float GetGravityMultiplier(float verticalSpeed) {
+        if (Mathf.Abs(verticalSpeed) < _apexThreshold) return _apexGravityMultiplier;
+        return verticalSpeed < 0f ? _fallGravityMultiplier : 1f;
+    }
+
+    private void SetCapsuleHeight(float height) {
+        _motor.SetCapsuleDimensions(_motor.Capsule.radius, height, height * 0.5f);
+    }
+
+    private void FaceFor(Vector3 direction, float seconds) {
+        _faceDirection = direction;
+        _faceTimer = seconds;
+    }
+
+    // Off while mantling so the ledge corner can't snag the capsule.
+    public bool IsColliderValidForCollisions(Collider coll) => !_isMantling;
+
+    public void OnMovementHit(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint, ref HitStabilityReport hitStabilityReport) {
+        if (Mathf.Abs(hitNormal.y) > MaxWallNormalY) return;
+        var normal = Vector3.ProjectOnPlane(hitNormal, Vector3.up).normalized;
+        _wallTouched = true;
+        _wallNormal = normal;
+        if ((_wallKickLayers.value & (1 << hitCollider.gameObject.layer)) == 0) return;
+        _kickWallTouched = true;
+        _kickWallNormal = normal;
+    }
+
     public void PostGroundingUpdate(float deltaTime) { }
     public void AfterCharacterUpdate(float deltaTime) { }
-    public bool IsColliderValidForCollisions(Collider coll) => true;
     public void OnGroundHit(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint, ref HitStabilityReport hitStabilityReport) { }
-    public void OnMovementHit(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint, ref HitStabilityReport hitStabilityReport) { }
     public void ProcessHitStabilityReport(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint, Vector3 atCharacterPosition, Quaternion atCharacterRotation, ref HitStabilityReport hitStabilityReport) { }
     public void OnDiscreteCollisionDetected(Collider hitCollider) { }
 }
