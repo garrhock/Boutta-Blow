@@ -9,7 +9,8 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private KinematicCharacterMotor _motor;
     [SerializeField] private float _runSpeed = 7f;
     [SerializeField] private float _gravity = 30f;
-    [SerializeField] private float _jumpHeight = 2f;
+    [Tooltip("Jump height in meters. Fixed: holding jump longer does not change it.")]
+    [SerializeField] private float _jumpHeight = 3f;
     [SerializeField] private float _doubleJumpHeight = 1.5f;
     [SerializeField] private float _sprintSpeed = 12f;
     [SerializeField] private float _crouchSpeed = 4f;
@@ -29,11 +30,9 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private float _jumpBufferTime = 0.1f;
 
     // ===== Jump shape
-    [Tooltip("Gravity multiplier while rising with jump released. Higher = shorter taps. 2.5 makes a tap about 40% of full height.")]
-    [SerializeField] private float _jumpReleaseGravityMultiplier = 2.5f;
     [Tooltip("Gravity multiplier while falling. Above 1 makes falls snappier than rises.")]
     [SerializeField] private float _fallGravityMultiplier = 1.6f;
-    [Tooltip("Gravity multiplier near the top of a held jump, for a brief floaty moment to aim.")]
+    [Tooltip("Gravity multiplier near the top of a jump, for a brief floaty moment to aim.")]
     [SerializeField] private float _apexGravityMultiplier = 0.5f;
     [Tooltip("Vertical speed (m/s) below which you count as being at the apex.")]
     [SerializeField] private float _apexThreshold = 1.5f;
@@ -43,6 +42,8 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private float _slideBoost = 3f;
     [SerializeField] private float _slideBoostDecayTime = 1f;
     [SerializeField] private float _slideJumpBoost = 2f;
+    [Tooltip("How fast a slide turns toward your input, in degrees per second. Speed is kept while turning.")]
+    [SerializeField] private float _slideSteerSpeed = 120f;
     [Tooltip("Hard ceiling on horizontal speed (m/s), so level design can rely on max jump distances.")]
     [SerializeField] private float _speedCap = 16f;
 
@@ -61,6 +62,8 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private Transform _cameraTarget;
     [SerializeField] private float _lookSensitivity = 0.1f;
     [SerializeField] private float _lookPitchLimit = 75f;
+    [Tooltip("How quickly the body turns to face its movement direction. Higher = snappier; 15 turns ~90% in 0.15 s.")]
+    [SerializeField] private float _turnSharpness = 15f;
 
     private InputAction _lookAction;
     private float _yaw;
@@ -74,14 +77,19 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private float _jumpBufferTimer;
     private float _coyoteTimer;
     private float _timeSinceLanded;
-    private bool _isJumpHeld;
     private bool _hasDoubleJumped;
     private bool _isSprinting;
     private bool _isCrouching;
     private bool _isSliding;
+    private bool _slideBoostPending;
     private Vector3 _moveDirection;
 
-    private bool IsGrounded => _motor.GroundingStatus.IsStableOnGround;
+    // Read-only state for PlayerAnimator. Animation reads movement; nothing flows back.
+    public bool IsGrounded => _motor.GroundingStatus.IsStableOnGround;
+    public Vector3 Velocity => _motor.BaseVelocity;
+    public bool IsSliding => _isSliding;
+    public bool IsCrouching => _isCrouching;
+    public bool HasMoveInput => _moveDirection.sqrMagnitude > 0.01f;
 
     private void Awake() {
         _motor.CharacterController = this;
@@ -98,16 +106,18 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         var lookInput = _lookAction.ReadValue<Vector2>() * _lookSensitivity;
         _yaw += lookInput.x;
         _pitch = Mathf.Clamp(_pitch - lookInput.y, -_lookPitchLimit, _lookPitchLimit);
-        _cameraTarget.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
 
         var moveInput = _moveAction.ReadValue<Vector2>();
         var cameraYaw = Quaternion.Euler(0f, _yaw, 0f);
         _moveDirection = cameraYaw * new Vector3(moveInput.x, 0f, moveInput.y);
 
         if (_jumpAction.WasPressedThisFrame()) _jumpBufferTimer = _jumpBufferTime;
-        _isJumpHeld = _jumpAction.IsPressed();
         _isSprinting = _sprintAction.IsPressed();
         _isCrouching = _crouchAction.IsPressed();
+    }
+
+    private void LateUpdate() {
+        _cameraTarget.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
     }
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
         var verticalSpeed = GetVerticalSpeed(currentVelocity.y, deltaTime);
@@ -134,19 +144,34 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         return currentVerticalSpeed - _gravity * GetGravityMultiplier(currentVerticalSpeed) * deltaTime;
     }
 
-    // Rising while held uses plain gravity so a full hold reaches exactly _jumpHeight.
+    // Rising uses plain gravity so every jump reaches _jumpHeight, however long jump is held.
     private float GetGravityMultiplier(float verticalSpeed) {
-        if (_isJumpHeld && Mathf.Abs(verticalSpeed) < _apexThreshold) return _apexGravityMultiplier;
+        if (Mathf.Abs(verticalSpeed) < _apexThreshold) return _apexGravityMultiplier;
         if (verticalSpeed < 0f) return _fallGravityMultiplier;
-        if (!_isJumpHeld) return _jumpReleaseGravityMultiplier;
         return 1f;
     }
 
+    // Crouch starts a slide on the ground at speed, or any time in the air so you land into it.
+    // The entry boost comes on ground contact (slide start or landing), once each time.
     private void TrySlide(ref Vector3 horizontalVelocity) {
-        var fastEnough = horizontalVelocity.magnitude >= _slideMinSpeed;
-        if (!_isCrouching || !IsGrounded || _isSliding || !fastEnough) return;
+        if (!_isCrouching) return;
+        if (!_isSliding) {
+            if (IsGrounded && horizontalVelocity.magnitude < _slideMinSpeed) return;
+            _isSliding = true;
+            _slideBoostPending = true;
+        }
+        if (!IsGrounded) {
+            _slideBoostPending = true;
+            return;
+        }
+        if (!_slideBoostPending) return;
+        _slideBoostPending = false;
 
-        _isSliding = true;
+        // Same rule for landing into a slide as for starting one: too slow means no ground slide.
+        if (horizontalVelocity.magnitude < _slideMinSpeed) {
+            _isSliding = false;
+            return;
+        }
         horizontalVelocity += horizontalVelocity.normalized * _slideBoost;
     }
 
@@ -185,15 +210,20 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         var currentSpeed = horizontalVelocity.magnitude;
 
         var isTooSlowToSlide = currentSpeed <= _crouchSpeed;
-        var shouldStopSliding = !_isCrouching || !IsGrounded || isTooSlowToSlide;
+        // Air slides last while crouch is held; only the ground ends a slide for being too slow.
+        var shouldStopSliding = !_isCrouching || (IsGrounded && isTooSlowToSlide);
         if (shouldStopSliding) _isSliding = false;
 
-        if (_isSliding) {
-            var slowdownPerSecond = _slideBoost / _slideBoostDecayTime;
-            return Vector3.MoveTowards(horizontalVelocity, Vector3.zero, slowdownPerSecond * deltaTime);
-        }
-
         if (!IsGrounded) return ApplyAirAccel(horizontalVelocity, deltaTime);
+
+        if (_isSliding) {
+            // Turn toward input without losing speed, then bleed off the entry boost.
+            var steered = HasMoveInput
+                ? Vector3.RotateTowards(horizontalVelocity, _moveDirection, _slideSteerSpeed * Mathf.Deg2Rad * deltaTime, 0f)
+                : horizontalVelocity;
+            var slowdownPerSecond = _slideBoost / _slideBoostDecayTime;
+            return Vector3.MoveTowards(steered, Vector3.zero, slowdownPerSecond * deltaTime);
+        }
 
         var target = _moveDirection * GetMoveSpeed();
         var targetSpeed = target.magnitude;
@@ -219,7 +249,15 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         return horizontalVelocity + _moveDirection * add;
     }
 
-    public void UpdateRotation(ref Quaternion currentRotation, float deltaTime) { }
+    // Face where we're actually going (velocity, not input), so animations follow the movement.
+    public void UpdateRotation(ref Quaternion currentRotation, float deltaTime) {
+        var horizontalVelocity = Vector3.ProjectOnPlane(_motor.BaseVelocity, Vector3.up);
+        // Near zero speed the direction is noise; keep the last facing.
+        if (horizontalVelocity.sqrMagnitude < 0.01f) return;
+
+        var target = Quaternion.LookRotation(horizontalVelocity, Vector3.up);
+        currentRotation = Quaternion.Slerp(currentRotation, target, 1f - Mathf.Exp(-_turnSharpness * deltaTime));
+    }
     public void BeforeCharacterUpdate(float deltaTime) { }
     public void PostGroundingUpdate(float deltaTime) { }
     public void AfterCharacterUpdate(float deltaTime) { }
