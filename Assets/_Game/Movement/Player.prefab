@@ -268,7 +268,7 @@ MonoBehaviour:
   _slideBoost: 3
   _slideBoostDecayTime: 1
   _slideJumpBoost: 2
-  _slideSteerSpeed: 120
+  _slideSteerSpeed: 270
   _speedCap: 16
   _overSpeedDrain: 4
   _hopWindow: 0.1
