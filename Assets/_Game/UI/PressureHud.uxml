@@ -1,0 +1,36 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <Style src="PressureHud.uss" />
+    <ui:VisualElement name="pressure-hud" picking-mode="Ignore">
+        <ui:Label text="PRESSURE" picking-mode="Ignore" />
+        <ui:VisualElement name="pressure-track" picking-mode="Ignore">
+            <ui:VisualElement name="pressure-fill" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:Button name="sandbox-pause-button" tooltip="Pause menu" class="pause-hidden">
+        <ui:VisualElement class="pause-icon-line" picking-mode="Ignore" />
+        <ui:VisualElement class="pause-icon-line" picking-mode="Ignore" />
+        <ui:VisualElement class="pause-icon-line" picking-mode="Ignore" />
+    </ui:Button>
+    <ui:Label name="sandbox-countdown" class="pause-hidden" picking-mode="Ignore" />
+    <ui:VisualElement name="pause-overlay" class="pause-hidden">
+        <ui:VisualElement class="pause-card">
+            <ui:VisualElement name="pause-main">
+                <ui:Label text="PAUSED" class="pause-heading" />
+                <ui:Button name="pause-resume" text="Resume" />
+                <ui:Button name="pause-settings" text="Settings" />
+                <ui:Button name="pause-exit" text="Exit to Main Menu" />
+            </ui:VisualElement>
+            <ui:VisualElement name="pause-options" class="pause-hidden">
+                <ui:Label text="SETTINGS" class="pause-heading" />
+                <ui:Toggle name="pause-timer" label="Show run timer" />
+                <ui:Toggle name="pause-countdown-toggle" label="Show countdown timer" />
+                <ui:Button name="pause-options-back" text="Back" />
+            </ui:VisualElement>
+            <ui:VisualElement name="pause-confirmation" class="pause-hidden">
+                <ui:Label text="EXIT RUN?" class="pause-heading" />
+                <ui:Button name="pause-confirm-exit" text="Exit to Main Menu" />
+                <ui:Button name="pause-cancel-exit" text="Cancel" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

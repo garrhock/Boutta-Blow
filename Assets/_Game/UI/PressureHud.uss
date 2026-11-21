@@ -1,0 +1,113 @@
+#pressure-hud {
+    position: absolute;
+    left: 24px;
+    bottom: 24px;
+    width: 176px;
+    padding: 8px;
+    background-color: rgb(26, 28, 43);
+    color: rgb(255, 240, 208);
+    opacity: 0;
+}
+
+#pressure-hud Label {
+    margin: 0 0 4px 0;
+    font-size: 12px;
+    -unity-font-style: bold;
+    letter-spacing: 2px;
+}
+
+#pressure-track {
+    height: 8px;
+    background-color: rgb(75, 67, 84);
+}
+
+#pressure-fill {
+    height: 100%;
+    width: 0;
+    background-color: rgb(255, 133, 90);
+}
+
+#sandbox-pause-button {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.pause-icon-line {
+    width: 20px;
+    height: 2px;
+    margin: 2px 0;
+    background-color: rgb(255, 240, 208);
+}
+
+#sandbox-pause-button,
+#sandbox-pause-button:hover,
+#sandbox-pause-button:focus,
+#sandbox-pause-button:active {
+    background-color: transparent;
+    border-width: 0;
+}
+
+#sandbox-pause-button:hover .pause-icon-line,
+#sandbox-pause-button:focus .pause-icon-line {
+    background-color: rgb(255, 133, 90);
+}
+
+#sandbox-countdown {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    translate: -50% 0;
+    padding: 8px;
+    color: rgb(255, 240, 208);
+    text-shadow: 1px 1px 2px black;
+    font-size: 18px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+#pause-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(15, 16, 26, 0.82);
+    color: rgb(255, 240, 208);
+}
+
+.pause-hidden {
+    display: none;
+}
+
+.pause-card {
+    width: 300px;
+    max-width: 90%;
+    padding: 20px;
+    background-color: rgb(26, 28, 43);
+    border-top-width: 4px;
+    border-top-color: rgb(255, 133, 90);
+}
+
+.pause-heading {
+    font-size: 24px;
+    -unity-font-style: bold;
+    margin-bottom: 12px;
+}
+
+.pause-card Button {
+    min-height: 34px;
+    margin-bottom: 6px;
+}
+
+.pause-card Toggle {
+    margin-bottom: 12px;
+}
