@@ -101,6 +101,12 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [Tooltip("Minimum speed (m/s) coming out of a mantle.")]
     [SerializeField] private float _mantleExitSpeed = 7f;
 
+    private const float PowerupDuration = 10f;
+    private const float ExtraTimeMessageDuration = 2f;
+    private const float DashDuration = 0.25f;
+    private const float DashSpeedBonus = 50f;
+    private const float FasterMultiplier = 1.5f;
+    private const float BiggerJumpMultiplier = 1.5f;
     private const float SkidEndSpeed = 0.5f;
     private const float MaxWallNormalY = 0.3f;
     private const float WallStickSpeed = 1f; // keeps wall contact reporting while clinging
@@ -147,6 +153,15 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private float _faceTimer;
     private readonly Collider[] _overlapBuffer = new Collider[8];
 
+    private float _fasterUntil;
+    private float _biggerJumpUntil;
+    private float _extraTimeMessageUntil;
+    private Vector3 _dashDirection;
+    private float _dashStartSpeed;
+    private float _dashRemaining;
+    private GUIStyle _powerupLabel;
+    private GUIStyle _extraTimeLabel;
+
     public event System.Action<bool> AirKicked; // true = backflip
     public event System.Action WallKicked;
 
@@ -160,6 +175,66 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     public bool IsMantling => _isMantling;
     public float MantleLedgeY => _mantleTarget.y;
     public bool HasUsedAirMove => _airKicksUsed > 0 || _isWallClinging || _hasWallKicked || _isMantling;
+
+    public float ActionSpeed => Time.time < _fasterUntil ? FasterMultiplier : 1f;
+    private float JumpHeightMultiplier => Time.time < _biggerJumpUntil ? BiggerJumpMultiplier : 1f;
+
+    public void ApplyPowerup(PowerupPickup.Kind kind) {
+        var expiresAt = Time.time + PowerupDuration;
+        if (kind == PowerupPickup.Kind.Faster) _fasterUntil = expiresAt;
+        if (kind == PowerupPickup.Kind.BiggerJump) _biggerJumpUntil = expiresAt;
+        if (kind == PowerupPickup.Kind.ExtraTime) _extraTimeMessageUntil = Time.time + ExtraTimeMessageDuration;
+        if (kind == PowerupPickup.Kind.Dash) StartDash();
+    }
+
+    private void StartDash() {
+        var horizontalVelocity = Vector3.ProjectOnPlane(_motor.BaseVelocity, Vector3.up);
+        _dashDirection = horizontalVelocity.sqrMagnitude > 0.01f
+            ? horizontalVelocity.normalized
+            : HasMoveInput ? _moveDirection.normalized : _motor.TransientRotation * Vector3.forward;
+        _dashStartSpeed = Mathf.Max(horizontalVelocity.magnitude, GetMoveSpeed()) + DashSpeedBonus;
+        _dashRemaining = DashDuration;
+    }
+
+    private void OnGUI() {
+        var fasterRemaining = _fasterUntil - Time.time;
+        var biggerJumpRemaining = _biggerJumpUntil - Time.time;
+        var showExtraTime = Time.time < _extraTimeMessageUntil;
+        if (Event.current.type != EventType.Repaint || (!showExtraTime && fasterRemaining <= 0f && biggerJumpRemaining <= 0f)) return;
+
+        _powerupLabel ??= new GUIStyle(GUI.skin.label) {
+            alignment = TextAnchor.MiddleRight,
+            fontSize = 16,
+            fontStyle = FontStyle.Bold,
+            normal = { textColor = Color.white },
+            padding = new RectOffset(8, 12, 0, 0)
+        };
+
+        const float margin = 16f;
+        const float width = 245f;
+        if (showExtraTime) {
+            _extraTimeLabel ??= new GUIStyle(_powerupLabel) {
+                alignment = TextAnchor.MiddleCenter,
+                padding = new RectOffset()
+            };
+            const float messageWidth = 140f;
+            var message = new Rect((Screen.width - messageWidth) * 0.5f, margin, messageWidth, 30f);
+            GUI.Box(message, GUIContent.none);
+            GUI.Label(message, "+5 seconds", _extraTimeLabel);
+        }
+
+        var row = new Rect(Screen.width - width - margin, margin, width, 30f);
+        if (fasterRemaining > 0f) {
+            DrawPowerupRow(row, "Faster Powerup", fasterRemaining);
+            row.y += row.height + 4f;
+        }
+        if (biggerJumpRemaining > 0f) DrawPowerupRow(row, "Bigger Jump Powerup", biggerJumpRemaining);
+    }
+
+    private void DrawPowerupRow(Rect row, string powerupName, float remaining) {
+        GUI.Box(row, GUIContent.none);
+        GUI.Label(row, $"{powerupName}   {Mathf.CeilToInt(remaining)}s", _powerupLabel);
+    }
 
     // No room to stand keeps you crouched.
     private bool IsCrouchHeld => _isCrouching || _isHeadBlocked;
@@ -217,13 +292,15 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         if (facing.sqrMagnitude < 0.01f) return;
 
         var target = Quaternion.LookRotation(facing, Vector3.up);
-        currentRotation = Quaternion.Slerp(currentRotation, target, 1f - Mathf.Exp(-_turnSharpness * deltaTime));
+        currentRotation = Quaternion.Slerp(currentRotation, target, 1f - Mathf.Exp(-_turnSharpness * ActionSpeed * deltaTime));
     }
 
     public void UpdateVelocity(ref Vector3 currentVelocity, float deltaTime) {
         _faceTimer -= deltaTime;
-        if (UpdateMantle(ref currentVelocity, deltaTime)) return;
-        if (UpdateWallCling(ref currentVelocity, deltaTime)) return;
+        if (UpdateMantle(ref currentVelocity, deltaTime) || UpdateWallCling(ref currentVelocity, deltaTime)) {
+            _dashRemaining = 0f;
+            return;
+        }
 
         var verticalSpeed = GetVerticalSpeed(currentVelocity.y, deltaTime);
         var horizontalVelocity = new Vector3(currentVelocity.x, 0f, currentVelocity.z);
@@ -234,7 +311,14 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         TryJump(ref verticalSpeed, ref horizontalVelocity, deltaTime);
         horizontalVelocity = GetHorizontalVelocity(horizontalVelocity, deltaTime);
 
-        currentVelocity = Vector3.ClampMagnitude(horizontalVelocity, _speedCap);
+        horizontalVelocity = Vector3.ClampMagnitude(horizontalVelocity, _speedCap * ActionSpeed);
+        if (_dashRemaining > 0f) {
+            var exitSpeed = GetMoveSpeed() * Mathf.Max(0f, Vector3.Dot(_moveDirection, _dashDirection));
+            horizontalVelocity = _dashDirection * Mathf.Lerp(exitSpeed, _dashStartSpeed, _dashRemaining / DashDuration);
+            _dashRemaining = Mathf.Max(0f, _dashRemaining - deltaTime);
+        }
+
+        currentVelocity = horizontalVelocity;
         currentVelocity.y = verticalSpeed;
     }
 
@@ -260,11 +344,11 @@ public class PlayerController : MonoBehaviour, ICharacterController {
             _mantleTimer = 0f;
             _mantleStart = _motor.TransientPosition;
             var horizontalSpeed = new Vector3(velocity.x, 0f, velocity.z).magnitude;
-            _mantleExitVelocity = -_wallNormal * Mathf.Max(horizontalSpeed, _mantleExitSpeed);
-            FaceFor(-_wallNormal, _mantleDuration);
+            _mantleExitVelocity = -_wallNormal * Mathf.Max(horizontalSpeed, _mantleExitSpeed * ActionSpeed);
+            FaceFor(-_wallNormal, _mantleDuration / ActionSpeed);
         }
 
-        _mantleTimer += deltaTime;
+        _mantleTimer += deltaTime * ActionSpeed;
         var t = Mathf.Clamp01(_mantleTimer / _mantleDuration);
         velocity = (MantlePoint(t) - _motor.TransientPosition) / deltaTime;
         if (t >= 1f) _mantleExitPending = true;
@@ -318,14 +402,14 @@ public class PlayerController : MonoBehaviour, ICharacterController {
             _jumpBufferTimer = 0f;
             _isWallClinging = false;
             _hasWallKicked = true;
-            velocity = _kickWallNormal * _wallKickAwaySpeed + Vector3.up * Mathf.Sqrt(2f * _gravity * _wallKickHeight);
+            velocity = _kickWallNormal * (_wallKickAwaySpeed * ActionSpeed) + Vector3.up * GetJumpSpeed(_wallKickHeight);
             WallKicked?.Invoke();
             return true;
         }
 
         _wallClingTimer += deltaTime;
         var slideSpeed = _wallClingTimer < _wallClingTime ? _wallClingSlideSpeed : _wallSlideSpeed;
-        velocity = Vector3.down * slideSpeed - _kickWallNormal * WallStickSpeed;
+        velocity = Vector3.down * (slideSpeed * ActionSpeed) - _kickWallNormal * WallStickSpeed;
         return true;
     }
 
@@ -348,7 +432,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
             _isSliding = false;
             return;
         }
-        horizontalVelocity += horizontalVelocity.normalized * _slideBoost;
+        horizontalVelocity += horizontalVelocity.normalized * (_slideBoost * ActionSpeed);
     }
 
     private void UpdateSkid(Vector3 horizontalVelocity) {
@@ -376,14 +460,14 @@ public class PlayerController : MonoBehaviour, ICharacterController {
 
         if (_coyoteTimer > 0f) {
             _motor.ForceUnground();
-            verticalSpeed = Mathf.Sqrt(2f * _gravity * _jumpHeight);
+            verticalSpeed = GetJumpSpeed(_jumpHeight * JumpHeightMultiplier);
             if (IsInHopWindow) horizontalVelocity *= 1f - _hopSpeedLoss;
-            if (_isSliding) horizontalVelocity += horizontalVelocity.normalized * _slideJumpBoost;
+            if (_isSliding) horizontalVelocity += horizontalVelocity.normalized * (_slideJumpBoost * ActionSpeed);
         } else if (_airKicksUsed < _airKicksPerJump) {
             // Stay buffered so it becomes a wall kick on contact.
             if (IsKickableWallAhead(horizontalVelocity)) return;
 
-            verticalSpeed = Mathf.Sqrt(2f * _gravity * _airKickHeight);
+            verticalSpeed = GetJumpSpeed(_airKickHeight * JumpHeightMultiplier);
             _airKicksUsed++;
             var bodyForward = _motor.TransientRotation * Vector3.forward;
             var isBackflip = HasMoveInput && Vector3.Angle(bodyForward, _moveDirection) >= _backflipInputAngle;
@@ -414,9 +498,9 @@ public class PlayerController : MonoBehaviour, ICharacterController {
 
         if (_isSliding) {
             var steered = HasMoveInput
-                ? Vector3.RotateTowards(horizontalVelocity, _moveDirection, _slideSteerSpeed * Mathf.Deg2Rad * deltaTime, 0f)
+                ? Vector3.RotateTowards(horizontalVelocity, _moveDirection, _slideSteerSpeed * Mathf.Deg2Rad * ActionSpeed * deltaTime, 0f)
                 : horizontalVelocity;
-            var slowdownPerSecond = _slideBoost / _slideBoostDecayTime;
+            var slowdownPerSecond = _slideBoost / _slideBoostDecayTime * ActionSpeed * ActionSpeed;
             return Vector3.MoveTowards(steered, Vector3.zero, slowdownPerSecond * deltaTime);
         }
 
@@ -426,33 +510,35 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         // Above target speed and still heading forward: steer, but let the extra speed drain slowly.
         var isKeepingMomentum = currentSpeed > targetSpeed && Vector3.Dot(horizontalVelocity, _moveDirection) > 0f;
         if (isKeepingMomentum) {
-            var steered = Vector3.MoveTowards(horizontalVelocity, _moveDirection.normalized * currentSpeed, _groundAccel * deltaTime);
+            var steered = Vector3.MoveTowards(horizontalVelocity, _moveDirection.normalized * currentSpeed, _groundAccel * ActionSpeed * ActionSpeed * deltaTime);
             var drain = IsInHopWindow ? 0f : _overSpeedDrain;
-            return steered.normalized * Mathf.MoveTowards(currentSpeed, targetSpeed, drain * deltaTime);
+            return steered.normalized * Mathf.MoveTowards(currentSpeed, targetSpeed, drain * ActionSpeed * ActionSpeed * deltaTime);
         }
 
         var rate = targetSpeed < currentSpeed ? _groundFriction : _groundAccel;
-        return Vector3.MoveTowards(horizontalVelocity, target, rate * deltaTime);
+        return Vector3.MoveTowards(horizontalVelocity, target, rate * ActionSpeed * ActionSpeed * deltaTime);
     }
 
     private Vector3 ApplyAirAccel(Vector3 horizontalVelocity, float deltaTime) {
         var speedAlongInput = Vector3.Dot(horizontalVelocity, _moveDirection);
-        var add = Mathf.Clamp(GetMoveSpeed() - speedAlongInput, 0f, _airAccel * deltaTime);
+        var add = Mathf.Clamp(GetMoveSpeed() - speedAlongInput, 0f, _airAccel * ActionSpeed * ActionSpeed * deltaTime);
         return horizontalVelocity + _moveDirection * add;
     }
 
     private float GetMoveSpeed() {
-        if (IsCrouchHeld && IsGrounded) return _crouchSpeed;
-        return _isSprinting ? _sprintSpeed : _runSpeed;
+        if (IsCrouchHeld && IsGrounded) return _crouchSpeed * ActionSpeed;
+        return (_isSprinting ? _sprintSpeed : _runSpeed) * ActionSpeed;
     }
+
+    private float GetJumpSpeed(float height) => Mathf.Sqrt(2f * _gravity * height) * ActionSpeed;
 
     private float GetVerticalSpeed(float currentVerticalSpeed, float deltaTime) {
         if (IsGrounded) return 0f;
-        return currentVerticalSpeed - _gravity * GetGravityMultiplier(currentVerticalSpeed) * deltaTime;
+        return currentVerticalSpeed - _gravity * ActionSpeed * ActionSpeed * GetGravityMultiplier(currentVerticalSpeed) * deltaTime;
     }
 
     private float GetGravityMultiplier(float verticalSpeed) {
-        if (Mathf.Abs(verticalSpeed) < _apexThreshold) return _apexGravityMultiplier;
+        if (Mathf.Abs(verticalSpeed) < _apexThreshold * ActionSpeed) return _apexGravityMultiplier;
         return verticalSpeed < 0f ? _fallGravityMultiplier : 1f;
     }
 
@@ -471,6 +557,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     public void OnMovementHit(Collider hitCollider, Vector3 hitNormal, Vector3 hitPoint, ref HitStabilityReport hitStabilityReport) {
         if (Mathf.Abs(hitNormal.y) > MaxWallNormalY) return;
         var normal = Vector3.ProjectOnPlane(hitNormal, Vector3.up).normalized;
+        if (_dashRemaining > 0f && Vector3.Dot(_dashDirection, normal) < -0.5f) _dashRemaining = 0f;
         _wallTouched = true;
         _wallNormal = normal;
         if ((_wallKickLayers.value & (1 << hitCollider.gameObject.layer)) == 0) return;

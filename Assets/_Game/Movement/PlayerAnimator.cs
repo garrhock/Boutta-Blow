@@ -37,6 +37,7 @@ namespace Game.Movement {
         private void OnWallKicked() => _animator.SetTrigger(WallKickId);
 
         private void Update() {
+            _animator.speed = _controller.ActionSpeed;
             var velocity = _controller.Velocity;
             _animator.SetFloat(SpeedId, new Vector3(velocity.x, 0f, velocity.z).magnitude);
             _animator.SetFloat(VerticalSpeedId, velocity.y);
