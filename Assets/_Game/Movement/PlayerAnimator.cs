@@ -20,8 +20,25 @@ namespace Game.Movement {
         [SerializeField] private Animator _animator;
 
         private Vector3 _modelBasePosition;
+        private HumanoidRagdoll _ragdoll;
+
+        internal Vector3 RagdollCameraAnchor => _ragdoll.InterpolatedHipsPosition;
 
         private void Awake() => _modelBasePosition = _animator.transform.localPosition;
+
+        public bool TryStartRagdoll(Collider playerCollider, Vector3 velocity) {
+            if (!_animator.isHuman || _animator.GetBoneTransform(HumanBodyBones.Hips) == null) return false;
+
+            _ragdoll = new HumanoidRagdoll(_animator, playerCollider, velocity, transform.forward);
+            return true;
+        }
+
+        public Vector3 StopRagdoll() {
+            var hipsPosition = _ragdoll.HipsPosition;
+            _ragdoll.Stop();
+            _ragdoll = null;
+            return hipsPosition;
+        }
 
         private void OnEnable() {
             _controller.AirKicked += OnAirKicked;
@@ -37,6 +54,8 @@ namespace Game.Movement {
         private void OnWallKicked() => _animator.SetTrigger(WallKickId);
 
         private void Update() {
+            if (_ragdoll != null) return;
+
             _animator.speed = _controller.ActionSpeed;
             var velocity = _controller.Velocity;
             _animator.SetFloat(SpeedId, new Vector3(velocity.x, 0f, velocity.z).magnitude);
@@ -53,6 +72,11 @@ namespace Game.Movement {
 
         // The climb clip's origin is its ledge; lift the model so that sits on the real ledge.
         private void LateUpdate() {
+            if (_ragdoll != null) {
+                _ragdoll.ApplyPose();
+                return;
+            }
+
             var lift = _controller.IsMantling ? Mathf.Max(0f, _controller.MantleLedgeY - transform.position.y) : 0f;
             _animator.transform.localPosition = _modelBasePosition + Vector3.up * lift;
         }

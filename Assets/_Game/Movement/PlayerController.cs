@@ -2,6 +2,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
 using KinematicCharacterController;
+using Game.Movement;
 
 public class PlayerController : MonoBehaviour, ICharacterController {
 
@@ -107,6 +108,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private const float DashSpeedBonus = 50f;
     private const float FasterMultiplier = 1.5f;
     private const float BiggerJumpMultiplier = 1.5f;
+    private const float RagdollDuration = 2.5f;
     private const float SkidEndSpeed = 0.5f;
     private const float MaxWallNormalY = 0.3f;
     private const float WallStickSpeed = 1f; // keeps wall contact reporting while clinging
@@ -159,6 +161,10 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private Vector3 _dashDirection;
     private float _dashStartSpeed;
     private float _dashRemaining;
+    private float _ragdollUntil;
+    private PlayerAnimator _ragdollAnimator;
+    private Vector3 _cameraTargetLocalPosition;
+    private Vector3 _ragdollCameraOffset;
     private GUIStyle _powerupLabel;
     private GUIStyle _extraTimeLabel;
 
@@ -185,9 +191,58 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         if (kind == PowerupPickup.Kind.BiggerJump) _biggerJumpUntil = expiresAt;
         if (kind == PowerupPickup.Kind.ExtraTime) _extraTimeMessageUntil = Time.time + ExtraTimeMessageDuration;
         if (kind == PowerupPickup.Kind.Dash) StartDash();
+        if (kind == PowerupPickup.Kind.PissPuddle) StartRagdoll();
+    }
+
+    private void StartRagdoll() {
+        if (_ragdollAnimator != null || !TryGetComponent<PlayerAnimator>(out var playerAnimator)) return;
+        if (!playerAnimator.TryStartRagdoll(_motor.Capsule, _motor.Velocity)) return;
+
+        _ragdollAnimator = playerAnimator;
+        _ragdollCameraOffset = _cameraTarget.position - playerAnimator.RagdollCameraAnchor;
+        _ragdollUntil = Time.time + RagdollDuration;
+        _motor.enabled = false;
+        _motor.BaseVelocity = Vector3.zero;
+        _moveDirection = Vector3.zero;
+        _jumpBufferTimer = 0f;
+        _dashRemaining = 0f;
+        _coyoteTimer = 0f;
+        _faceTimer = 0f;
+        _isSprinting = false;
+        _isCrouching = false;
+        _isSliding = false;
+        _isSkidding = false;
+        _slideBoostPending = false;
+        _isWallClinging = false;
+        _isMantling = false;
+        _mantleExitPending = false;
+        _wallTouched = false;
+        _kickWallTouched = false;
+    }
+
+    private void RecoverFromRagdoll() {
+        var hipsPosition = _ragdollAnimator.StopRagdoll();
+        _ragdollAnimator = null;
+
+        var rotation = _motor.TransientRotation;
+        var layers = _motor.CollidableLayers & ~(1 << gameObject.layer);
+        var probe = hipsPosition + Vector3.up * 0.25f;
+        var position = hipsPosition - Vector3.up * _motor.Capsule.center.y;
+        if (Physics.Raycast(probe, Vector3.down, out var ground, 2f, layers, QueryTriggerInteraction.Ignore)) {
+            position = ground.point + Vector3.up * StandLift;
+        }
+        if (_motor.CharacterOverlap(position, rotation, _overlapBuffer, _motor.CollidableLayers, QueryTriggerInteraction.Ignore) > 0) {
+            position = _motor.TransientPosition;
+        }
+
+        _motor.SetPositionAndRotation(position, rotation);
+        _cameraTarget.localPosition = _cameraTargetLocalPosition;
+        _motor.enabled = true;
     }
 
     private void StartDash() {
+        if (_ragdollAnimator != null) return;
+
         var horizontalVelocity = Vector3.ProjectOnPlane(_motor.BaseVelocity, Vector3.up);
         _dashDirection = horizontalVelocity.sqrMagnitude > 0.01f
             ? horizontalVelocity.normalized
@@ -241,6 +296,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private bool IsInHopWindow => IsGrounded && _timeSinceLanded < _hopWindow;
 
     private void Awake() {
+        _cameraTargetLocalPosition = _cameraTarget.localPosition;
         _motor.CharacterController = this;
         _standingHeight = _motor.Capsule.height;
         _moveAction = InputSystem.actions.FindAction("Player/Move");
@@ -253,6 +309,11 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     }
 
     private void Update() {
+        if (_ragdollAnimator != null) {
+            if (Time.time >= _ragdollUntil) RecoverFromRagdoll();
+            return;
+        }
+
         var lookInput = _lookAction.ReadValue<Vector2>() * _lookSensitivity;
         _yaw += lookInput.x;
         _pitch = Mathf.Clamp(_pitch - lookInput.y, -_lookPitchLimit, _lookPitchLimit);
@@ -265,8 +326,11 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _isCrouching = _crouchAction.IsPressed();
     }
 
-    // Runs after KCC rotates the body, so the camera only follows the mouse.
+    // Set the orbit after KCC rotates the body, before Cinemachine updates.
     private void LateUpdate() {
+        if (_ragdollAnimator != null) {
+            _cameraTarget.position = _ragdollAnimator.RagdollCameraAnchor + _ragdollCameraOffset;
+        }
         _cameraTarget.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
     }
 

@@ -7,7 +7,8 @@ public sealed class PowerupPickup : MonoBehaviour {
         Faster,
         BiggerJump,
         ExtraTime,
-        Dash
+        Dash,
+        PissPuddle
     }
 
     [SerializeField] private Kind _kind;
@@ -16,6 +17,6 @@ public sealed class PowerupPickup : MonoBehaviour {
         if (!gameObject.activeSelf || !other.TryGetComponent<PlayerController>(out var player)) return;
 
         player.ApplyPowerup(_kind);
-        gameObject.SetActive(false);
+        if (_kind != Kind.PissPuddle) gameObject.SetActive(false);
     }
 }
