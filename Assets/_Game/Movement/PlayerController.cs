@@ -105,7 +105,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private const float PowerupDuration = 10f;
     private const float ExtraTimeMessageDuration = 2f;
     private const float DashDuration = 0.25f;
-    private const float DashSpeedBonus = 50f;
+    private const float DashSpeedBonus = 35f;
     private const float FasterMultiplier = 1.5f;
     private const float BiggerJumpMultiplier = 1.5f;
     private const float RagdollDuration = 2.5f;
