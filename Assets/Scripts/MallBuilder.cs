@@ -138,8 +138,8 @@ W....L......L.......L......L....W
                     holes.Add(new Vector2Int(s.column + dc * k + pc * w, s.row + dr * k + pr * w));
         }
 
-        BuildLevel(ground, 0, holes);
-        BuildLevel(upper, 1, holes);
+        BuildLevel(ground, 0, holes, upper);
+        BuildLevel(upper, 1, holes, upper);
 
         if (addRoof) BuildRoof(upper);
 
@@ -152,7 +152,7 @@ W....L......L.......L......L....W
 
     // ---------- Levels ----------
 
-    void BuildLevel(string[] map, int level, HashSet<Vector2Int> holes)
+    void BuildLevel(string[] map, int level, HashSet<Vector2Int> holes, string[] upper)
     {
         float baseY = level * floorHeight;
         float topY = baseY + floorHeight;
@@ -180,20 +180,26 @@ W....L......L.......L......L....W
                 char ch = At(map, c, r);
                 Vector3 center = CellCenter(c, r);
 
+                // Stop ground-floor walls just below an upper floor slab so the two
+                // don't overlap (overlapping surfaces flicker between materials)
+                float wallTop = topY;
+                if (level == 0 && IsOpen(At(upper, c, r)) && !holes.Contains(new Vector2Int(c, r)))
+                    wallTop = topY - slabThickness;
+
                 switch (ch)
                 {
                     case '#':
-                        Box("Wall", center, baseY, topY, wallMaterial);
+                        Box("Wall", center, baseY, wallTop, wallMaterial);
                         break;
                     case 'G':
-                        Box("Glass Wall", center, baseY, topY, glassMaterial != null ? glassMaterial : wallMaterial);
+                        Box("Glass Wall", center, baseY, wallTop, glassMaterial != null ? glassMaterial : wallMaterial);
                         break;
                     case 'D':
-                        Box("Door Lintel", center, baseY + doorHeight, topY, wallMaterial);
+                        Box("Door Lintel", center, baseY + doorHeight, wallTop, wallMaterial);
                         break;
                     case 'W':
                         Box("Window Sill", center, baseY, baseY + sillHeight, wallMaterial);
-                        Box("Window Top", center, baseY + sillHeight + windowHeight, topY, wallMaterial);
+                        Box("Window Top", center, baseY + sillHeight + windowHeight, wallTop, wallMaterial);
                         break;
                     case 'L':
                         AddLight(center, topY);
