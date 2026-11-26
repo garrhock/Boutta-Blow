@@ -32,6 +32,11 @@
             <ui:VisualElement name="pressure-fill" picking-mode="Ignore" />
         </ui:VisualElement>
     </ui:VisualElement>
-    <ui:Label name="sandbox-countdown" picking-mode="Ignore" />
+    <ui:Label name="sandbox-countdown" class="hud-readout" picking-mode="Ignore" />
+    <ui:VisualElement name="powerup-notices" picking-mode="Ignore">
+        <ui:Label name="extra-time-popup" class="hud-readout pause-hidden" picking-mode="Ignore" />
+        <ui:Label name="faster-powerup" class="hud-readout pause-hidden" picking-mode="Ignore" />
+        <ui:Label name="bigger-jump-powerup" class="hud-readout pause-hidden" picking-mode="Ignore" />
+    </ui:VisualElement>
     <ui:Label name="resume-countdown" class="pause-hidden" picking-mode="Ignore" />
 </ui:UXML>

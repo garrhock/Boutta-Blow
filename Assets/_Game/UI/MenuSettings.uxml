@@ -1,12 +1,16 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="MenuSettings.uss" />
     <ui:VisualElement class="menu-setting">
+        <ui:Label text="Show Run Time" class="menu-setting-label" picking-mode="Ignore" />
+        <ui:Toggle name="show-run-time" tooltip="Show Run Time" />
+    </ui:VisualElement>
+    <ui:VisualElement class="menu-setting">
         <ui:Label text="Fullscreen" class="menu-setting-label" picking-mode="Ignore" />
         <ui:Toggle name="fullscreen" tooltip="Fullscreen" />
     </ui:VisualElement>
     <ui:VisualElement class="menu-setting">
         <ui:Label text="Master Volume" class="menu-setting-label" picking-mode="Ignore" />
         <ui:SliderInt name="master-volume" tooltip="Master Volume" low-value="0" high-value="100" />
-        <ui:IntegerField name="master-volume-value" tooltip="Master Volume, 0 to 100" is-delayed="true" />
+        <ui:IntegerField name="master-volume-value" tooltip="Master Volume, 0 to 100" />
     </ui:VisualElement>
 </ui:UXML>

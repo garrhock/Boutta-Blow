@@ -1,3 +1,4 @@
+using Game.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Serialization;
@@ -103,7 +104,6 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     [SerializeField] private float _mantleExitSpeed = 7f;
 
     private const float PowerupDuration = 10f;
-    private const float ExtraTimeMessageDuration = 2f;
     private const float DashDuration = 0.25f;
     private const float DashSpeedBonus = 35f;
     private const float FasterMultiplier = 1.5f;
@@ -157,7 +157,6 @@ public class PlayerController : MonoBehaviour, ICharacterController {
 
     private float _fasterUntil;
     private float _biggerJumpUntil;
-    private float _extraTimeMessageUntil;
     private Vector3 _dashDirection;
     private float _dashStartSpeed;
     private float _dashRemaining;
@@ -165,8 +164,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private PlayerAnimator _ragdollAnimator;
     private Vector3 _cameraTargetLocalPosition;
     private Vector3 _ragdollCameraOffset;
-    private GUIStyle _powerupLabel;
-    private GUIStyle _extraTimeLabel;
+    private TimedPowerupAppliedChannel _timedPowerupApplied;
 
     public event System.Action<bool> AirKicked; // true = backflip
     public event System.Action WallKicked;
@@ -187,9 +185,14 @@ public class PlayerController : MonoBehaviour, ICharacterController {
 
     public void ApplyPowerup(PowerupPickup.Kind kind) {
         var expiresAt = Time.time + PowerupDuration;
-        if (kind == PowerupPickup.Kind.Faster) _fasterUntil = expiresAt;
-        if (kind == PowerupPickup.Kind.BiggerJump) _biggerJumpUntil = expiresAt;
-        if (kind == PowerupPickup.Kind.ExtraTime) _extraTimeMessageUntil = Time.time + ExtraTimeMessageDuration;
+        if (kind == PowerupPickup.Kind.Faster) {
+            _fasterUntil = expiresAt;
+            _timedPowerupApplied?.Raise(TimedPowerupKind.Faster, expiresAt);
+        }
+        if (kind == PowerupPickup.Kind.BiggerJump) {
+            _biggerJumpUntil = expiresAt;
+            _timedPowerupApplied?.Raise(TimedPowerupKind.BiggerJump, expiresAt);
+        }
         if (kind == PowerupPickup.Kind.Dash) StartDash();
         if (kind == PowerupPickup.Kind.PissPuddle) StartRagdoll();
     }
@@ -251,51 +254,12 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _dashRemaining = DashDuration;
     }
 
-    private void OnGUI() {
-        var fasterRemaining = _fasterUntil - Time.time;
-        var biggerJumpRemaining = _biggerJumpUntil - Time.time;
-        var showExtraTime = Time.time < _extraTimeMessageUntil;
-        if (Event.current.type != EventType.Repaint || (!showExtraTime && fasterRemaining <= 0f && biggerJumpRemaining <= 0f)) return;
-
-        _powerupLabel ??= new GUIStyle(GUI.skin.label) {
-            alignment = TextAnchor.MiddleRight,
-            fontSize = 16,
-            fontStyle = FontStyle.Bold,
-            normal = { textColor = Color.white },
-            padding = new RectOffset(8, 12, 0, 0)
-        };
-
-        const float margin = 16f;
-        const float width = 245f;
-        if (showExtraTime) {
-            _extraTimeLabel ??= new GUIStyle(_powerupLabel) {
-                alignment = TextAnchor.MiddleCenter,
-                padding = new RectOffset()
-            };
-            const float messageWidth = 140f;
-            var message = new Rect((Screen.width - messageWidth) * 0.5f, margin, messageWidth, 30f);
-            GUI.Box(message, GUIContent.none);
-            GUI.Label(message, "+5 seconds", _extraTimeLabel);
-        }
-
-        var row = new Rect(Screen.width - width - margin, margin, width, 30f);
-        if (fasterRemaining > 0f) {
-            DrawPowerupRow(row, "Faster Powerup", fasterRemaining);
-            row.y += row.height + 4f;
-        }
-        if (biggerJumpRemaining > 0f) DrawPowerupRow(row, "Bigger Jump Powerup", biggerJumpRemaining);
-    }
-
-    private void DrawPowerupRow(Rect row, string powerupName, float remaining) {
-        GUI.Box(row, GUIContent.none);
-        GUI.Label(row, $"{powerupName}   {Mathf.CeilToInt(remaining)}s", _powerupLabel);
-    }
-
     // No room to stand keeps you crouched.
     private bool IsCrouchHeld => _isCrouching || _isHeadBlocked;
     private bool IsInHopWindow => IsGrounded && _timeSinceLanded < _hopWindow;
 
     private void Awake() {
+        _timedPowerupApplied = Resources.Load<TimedPowerupAppliedChannel>(TimedPowerupAppliedChannel.ResourceName);
         _cameraTargetLocalPosition = _cameraTarget.localPosition;
         _motor.CharacterController = this;
         _standingHeight = _motor.Capsule.height;

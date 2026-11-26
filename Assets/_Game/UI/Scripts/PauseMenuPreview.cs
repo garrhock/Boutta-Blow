@@ -19,12 +19,21 @@ namespace Game.UI
         private Button _pauseButton;
         private MenuSettings _settingsControls;
         private Label _countdown;
+        private Label _extraTimePopup;
+        private Label _fasterPowerup;
+        private Label _biggerJumpPowerup;
         private Label _resumeCountdown;
         private VisualElement _overlay;
         private VisualElement _main;
         private VisualElement _settings;
         private VisualElement _confirmation;
         private float _runElapsed;
+        private float _extraTimePopupEndsAt;
+        private float _fasterPowerupEndsAt;
+        private float _biggerJumpPowerupEndsAt;
+        private int _fasterSeconds;
+        private int _biggerJumpSeconds;
+        private int _countdownLimit = CountdownSeconds;
         private int _elapsedSecond = -1;
         private int _resumeSecond;
         private double _resumeAt;
@@ -32,6 +41,9 @@ namespace Game.UI
         private CursorLockMode _previousCursorLock;
         private bool _previousCursorVisibility;
         private VisualElement _root;
+        private ExtraTimeCollectedChannel _extraTimeCollected;
+        private TimedPowerupAppliedChannel _timedPowerupApplied;
+        private PressureHudTuning _hudTuning;
 
         internal bool IsOpen => _previewOpen;
 
@@ -48,8 +60,18 @@ namespace Game.UI
             _confirmation = _overlay.Q("pause-confirmation");
             _pauseButton = root.Q<Button>("sandbox-pause-button");
             _countdown = root.Q<Label>("sandbox-countdown");
+            _extraTimePopup = root.Q<Label>("extra-time-popup");
+            _fasterPowerup = root.Q<Label>("faster-powerup");
+            _biggerJumpPowerup = root.Q<Label>("bigger-jump-powerup");
             _resumeCountdown = root.Q<Label>("resume-countdown");
-            _settingsControls = new MenuSettings(_settings);
+            _settingsControls = new MenuSettings(_settings, RefreshTimers);
+            _hudTuning = GetComponent<PressureHud>()?.Tuning;
+            _extraTimeCollected = ExtraTimeCollectedChannel.Load();
+            if (_extraTimeCollected != null)
+                _extraTimeCollected.Raised += OnExtraTimeCollected;
+            _timedPowerupApplied = Resources.Load<TimedPowerupAppliedChannel>(TimedPowerupAppliedChannel.ResourceName);
+            if (_timedPowerupApplied != null)
+                _timedPowerupApplied.Raised += OnTimedPowerupApplied;
             if (_gameStateChanged != null)
                 _gameStateChanged.Raised += OnGameStateChanged;
             _pauseButton.clicked += OpenPreview;
@@ -64,6 +86,10 @@ namespace Game.UI
             _settingsControls?.Dispose();
             if (_gameStateChanged != null)
                 _gameStateChanged.Raised -= OnGameStateChanged;
+            if (_extraTimeCollected != null)
+                _extraTimeCollected.Raised -= OnExtraTimeCollected;
+            if (_timedPowerupApplied != null)
+                _timedPowerupApplied.Raised -= OnTimedPowerupApplied;
             PlayerPrefs.Save();
             if (_pauseButton != null)
             {
@@ -96,7 +122,47 @@ namespace Game.UI
             {
                 _runElapsed += Time.unscaledDeltaTime;
                 UpdateTimers();
+                UpdateTimedPowerup(_fasterPowerup, "Faster Powerup", _fasterPowerupEndsAt, ref _fasterSeconds);
+                UpdateTimedPowerup(_biggerJumpPowerup, "Bigger Jump Powerup", _biggerJumpPowerupEndsAt, ref _biggerJumpSeconds);
+                if (_extraTimePopupEndsAt > 0f && _runElapsed >= _extraTimePopupEndsAt)
+                {
+                    _extraTimePopupEndsAt = 0f;
+                    _extraTimePopup.AddToClassList("pause-hidden");
+                }
             }
+        }
+
+        private void OnTimedPowerupApplied(TimedPowerupKind kind, float expiresAt)
+        {
+            if (kind == TimedPowerupKind.Faster)
+                _fasterPowerupEndsAt = expiresAt;
+            else if (kind == TimedPowerupKind.BiggerJump)
+                _biggerJumpPowerupEndsAt = expiresAt;
+        }
+
+        private static void UpdateTimedPowerup(Label label, string title, float expiresAt, ref int displayedSeconds)
+        {
+            var remaining = Mathf.Max(0, Mathf.CeilToInt(expiresAt - Time.time));
+            if (remaining == displayedSeconds)
+                return;
+
+            displayedSeconds = remaining;
+            label.EnableInClassList("pause-hidden", remaining == 0);
+            if (remaining > 0)
+                label.text = $"{title}   {remaining}s";
+        }
+
+        private void OnExtraTimeCollected()
+        {
+            if (_hudTuning == null)
+                return;
+
+            var bonus = _hudTuning.ExtraTimePickupSeconds;
+            _countdownLimit = Mathf.Max(_countdownLimit, Mathf.FloorToInt(_runElapsed)) + bonus;
+            RefreshTimers();
+            _extraTimePopup.text = $"+{bonus} {(bonus == 1 ? "second" : "seconds")}";
+            _extraTimePopup.RemoveFromClassList("pause-hidden");
+            _extraTimePopupEndsAt = _runElapsed + _hudTuning.ExtraTimePopupDuration;
         }
 
         private void UpdateTimers()
@@ -106,8 +172,17 @@ namespace Game.UI
                 return;
 
             _elapsedSecond = elapsed;
-            var remaining = Mathf.Max(0, CountdownSeconds - elapsed);
-            _countdown.text = $"Time Remaining: {remaining / 60:D2}:{remaining % 60:D2}\nRun Time: {elapsed / 60:D2}:{elapsed % 60:D2}";
+            var remaining = Mathf.Max(0, _countdownLimit - elapsed);
+            var remainingText = $"Time Remaining: {remaining / 60:D2}:{remaining % 60:D2}";
+            _countdown.text = MenuSettings.ShowRunTime
+                ? $"{remainingText}\nRun Time: {elapsed / 60:D2}:{elapsed % 60:D2}"
+                : remainingText;
+        }
+
+        private void RefreshTimers()
+        {
+            _elapsedSecond = -1;
+            UpdateTimers();
         }
 
         [ContextMenu("Open Pause Menu Preview")]

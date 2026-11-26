@@ -9,7 +9,8 @@
     width: 110px;
 }
 
-#fullscreen {
+#fullscreen,
+#show-run-time {
     flex-grow: 0;
 }
 

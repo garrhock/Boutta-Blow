@@ -80,6 +80,11 @@ namespace Game.UI.Editor
 
             if (!AssetDatabase.IsValidFolder(EventFolder))
                 AssetDatabase.CreateFolder("Assets/_Game/Core", "EventAssets");
+            var resources = EventFolder + "/Resources";
+            if (!AssetDatabase.IsValidFolder(resources))
+                AssetDatabase.CreateFolder(EventFolder, "Resources");
+            LoadOrCreateChannel<ExtraTimeCollectedChannel>(ExtraTimeCollectedChannel.ResourceName, resources);
+            LoadOrCreateChannel<TimedPowerupAppliedChannel>(TimedPowerupAppliedChannel.ResourceName, resources);
 
             var pause = LoadOrCreateChannel<GameStateRequestChannel>("PauseRequested");
             var resume = LoadOrCreateChannel<GameStateRequestChannel>("ResumeRequested");
@@ -132,9 +137,9 @@ namespace Game.UI.Editor
             return EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
         }
 
-        private static T LoadOrCreateChannel<T>(string name) where T : ScriptableObject
+        private static T LoadOrCreateChannel<T>(string name, string folder = EventFolder) where T : ScriptableObject
         {
-            var path = $"{EventFolder}/{name}.asset";
+            var path = $"{folder}/{name}.asset";
             var channel = AssetDatabase.LoadAssetAtPath<T>(path);
             if (channel != null)
                 return channel;

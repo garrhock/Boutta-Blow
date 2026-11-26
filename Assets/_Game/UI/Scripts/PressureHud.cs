@@ -8,6 +8,8 @@ namespace Game.UI
     {
         [SerializeField] private PressureHudTuning _tuning;
 
+        internal PressureHudTuning Tuning => _tuning;
+
         private PauseMenuPreview _pausePreview;
         private VisualElement _panel;
         private VisualElement _fill;

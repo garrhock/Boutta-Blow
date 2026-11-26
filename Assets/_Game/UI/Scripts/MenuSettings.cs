@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -6,33 +7,46 @@ namespace Game.UI
     internal sealed class MenuSettings
     {
         private const string MasterVolumePreference = "BouttaBlow.MasterVolume";
+        private const string FullscreenPreference = "BouttaBlow.Fullscreen";
+        private const string ShowRunTimePreference = "BouttaBlow.ShowRunTime";
 
+        private readonly Toggle _showRunTime;
         private readonly Toggle _fullscreen;
         private readonly SliderInt _masterVolume;
         private readonly IntegerField _masterVolumeValue;
+        private readonly Action _runTimeVisibilityChanged;
 
-        public MenuSettings(VisualElement page)
+        public static bool ShowRunTime => PlayerPrefs.GetInt(ShowRunTimePreference, 1) != 0;
+
+        public MenuSettings(VisualElement page, Action runTimeVisibilityChanged = null)
         {
+            _runTimeVisibilityChanged = runTimeVisibilityChanged;
+            _showRunTime = page.Q<Toggle>("show-run-time");
             _fullscreen = page.Q<Toggle>("fullscreen");
             _masterVolume = page.Q<SliderInt>("master-volume");
             _masterVolumeValue = page.Q<IntegerField>("master-volume-value");
+            _showRunTime.RegisterValueChangedCallback(OnShowRunTimeChanged);
             _fullscreen.RegisterValueChangedCallback(OnFullscreenChanged);
             _masterVolume.RegisterValueChangedCallback(OnMasterVolumeChanged);
             _masterVolume.RegisterCallback<WheelEvent>(OnVolumeWheel);
             _masterVolumeValue.RegisterValueChangedCallback(OnMasterVolumeChanged);
+            _masterVolumeValue.RegisterCallback<FocusOutEvent>(OnVolumeFieldFocusOut);
         }
 
         public void Dispose()
         {
+            _showRunTime.UnregisterValueChangedCallback(OnShowRunTimeChanged);
             _fullscreen.UnregisterValueChangedCallback(OnFullscreenChanged);
             _masterVolume.UnregisterValueChangedCallback(OnMasterVolumeChanged);
             _masterVolume.UnregisterCallback<WheelEvent>(OnVolumeWheel);
             _masterVolumeValue.UnregisterValueChangedCallback(OnMasterVolumeChanged);
+            _masterVolumeValue.UnregisterCallback<FocusOutEvent>(OnVolumeFieldFocusOut);
         }
 
         public void Refresh()
         {
-            _fullscreen.SetValueWithoutNotify(Screen.fullScreen);
+            _showRunTime.SetValueWithoutNotify(ShowRunTime);
+            _fullscreen.SetValueWithoutNotify(PlayerPrefs.GetInt(FullscreenPreference, Screen.fullScreen ? 1 : 0) != 0);
             var volume = Mathf.RoundToInt(AudioListener.volume * 100f);
             _masterVolume.SetValueWithoutNotify(volume);
             _masterVolumeValue.SetValueWithoutNotify(volume);
@@ -41,15 +55,29 @@ namespace Game.UI
         private static void OnFullscreenChanged(ChangeEvent<bool> evt)
         {
             Screen.fullScreen = evt.newValue;
+            PlayerPrefs.SetInt(FullscreenPreference, evt.newValue ? 1 : 0);
+        }
+
+        private void OnShowRunTimeChanged(ChangeEvent<bool> evt)
+        {
+            PlayerPrefs.SetInt(ShowRunTimePreference, evt.newValue ? 1 : 0);
+            _runTimeVisibilityChanged?.Invoke();
         }
 
         private void OnMasterVolumeChanged(ChangeEvent<int> evt)
         {
             var volume = Mathf.Clamp(evt.newValue, 0, 100);
             _masterVolume.SetValueWithoutNotify(volume);
-            _masterVolumeValue.SetValueWithoutNotify(volume);
+            if (evt.target != _masterVolumeValue)
+                _masterVolumeValue.SetValueWithoutNotify(volume);
+
             AudioListener.volume = volume / 100f;
             PlayerPrefs.SetFloat(MasterVolumePreference, AudioListener.volume);
+        }
+
+        private void OnVolumeFieldFocusOut(FocusOutEvent evt)
+        {
+            _masterVolumeValue.SetValueWithoutNotify(_masterVolume.value);
         }
 
         private void OnVolumeWheel(WheelEvent evt)
@@ -62,9 +90,11 @@ namespace Game.UI
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void ApplySavedMasterVolume()
+        private static void ApplySavedSettings()
         {
             AudioListener.volume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolumePreference, 1f));
+            if (PlayerPrefs.HasKey(FullscreenPreference))
+                Screen.fullScreen = PlayerPrefs.GetInt(FullscreenPreference) != 0;
         }
     }
 }
