@@ -8,6 +8,7 @@ namespace Game.UI
     {
         [SerializeField] private PressureHudTuning _tuning;
 
+        private PauseMenuPreview _pausePreview;
         private VisualElement _panel;
         private VisualElement _fill;
         private float _pressure;
@@ -16,6 +17,7 @@ namespace Game.UI
 
         private void OnEnable()
         {
+            _pausePreview = GetComponent<PauseMenuPreview>();
             var root = GetComponent<UIDocument>().rootVisualElement;
             _panel = root?.Q<VisualElement>("pressure-hud");
             _fill = root?.Q<VisualElement>("pressure-fill");
@@ -36,11 +38,15 @@ namespace Game.UI
             if (_tuning == null || _panel == null || _fill == null)
                 return;
 
+            var paused = _pausePreview?.IsOpen == true;
+            if (Time.deltaTime > 0f && _pressure < 1f && !paused)
+                SetPressure(_pressure + Time.deltaTime / _tuning.SecondsToFullPressure);
+
             var now = Time.unscaledTime;
             var urgent = _pressure >= _tuning.UrgentThreshold;
-            var target = urgent || now < _visibleUntil ? 1f : 0f;
+            var target = paused || urgent || now < _visibleUntil ? 1f : 0f;
             _opacity = Mathf.MoveTowards(_opacity, target, Time.unscaledDeltaTime / _tuning.FadeDuration);
-            var pulse = urgent ? Mathf.Lerp(0.65f, 1f, Mathf.PingPong(now * 2f / _tuning.PulsePeriod, 1f)) : 1f;
+            var pulse = urgent && !paused ? Mathf.Lerp(0.65f, 1f, Mathf.PingPong(now * 2f / _tuning.PulsePeriod, 1f)) : 1f;
             _panel.style.opacity = _opacity * pulse;
         }
 

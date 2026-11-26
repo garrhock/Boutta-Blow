@@ -72,6 +72,18 @@
     -unity-text-align: middle-center;
 }
 
+#resume-countdown {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    color: rgb(255, 240, 208);
+    text-shadow: 2px 2px 4px black;
+    font-size: 64px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
 #pause-overlay {
     position: absolute;
     left: 0;
@@ -89,7 +101,7 @@
 }
 
 .pause-card {
-    width: 300px;
+    width: 440px;
     max-width: 90%;
     padding: 20px;
     background-color: rgb(26, 28, 43);

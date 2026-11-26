@@ -131,6 +131,7 @@ GameObject:
   - component: {fileID: 1139248271}
   - component: {fileID: 1139248270}
   - component: {fileID: 1139248273}
+  - component: {fileID: 1139248274}
   m_Layer: 0
   m_Name: Pressure HUD
   m_TagString: Untagged
@@ -201,6 +202,25 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 659331de6a003454abbc39c34e807aba, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Game.UI::Game.UI.PauseMenuPreview
+  _mainMenuScene: Assets/_Game/UI/MainMenu.unity
+  _pauseRequested: {fileID: 11400000, guid: 7db8467afe5477648a422b729c1e7988, type: 2}
+  _resumeRequested: {fileID: 11400000, guid: 33c13523557eaec4a87389a6a2a64000, type: 2}
+  _gameStateChanged: {fileID: 11400000, guid: df6b24ece6ef9414798d1d8caf4dfdff, type: 2}
+--- !u!114 &1139248274
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1139248269}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5f198e7fda986ec4a9fc0defaddf0651, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Game.Core::Game.Core.GameStateMachine
+  _pauseRequested: {fileID: 11400000, guid: 7db8467afe5477648a422b729c1e7988, type: 2}
+  _resumeRequested: {fileID: 11400000, guid: 33c13523557eaec4a87389a6a2a64000, type: 2}
+  _gameStateChanged: {fileID: 11400000, guid: df6b24ece6ef9414798d1d8caf4dfdff, type: 2}
 --- !u!1 &1159985436
 GameObject:
   m_ObjectHideFlags: 0

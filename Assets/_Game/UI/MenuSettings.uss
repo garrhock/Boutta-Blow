@@ -1,0 +1,33 @@
+.menu-setting {
+    flex-direction: row;
+    align-items: center;
+    min-height: 34px;
+    margin-bottom: 6px;
+}
+
+.menu-setting-label {
+    width: 110px;
+}
+
+#fullscreen {
+    flex-grow: 0;
+}
+
+#master-volume {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+#master-volume-value {
+    width: 54px;
+    flex-grow: 0;
+    margin-left: 8px;
+}
+
+#master-volume-value .unity-base-text-field__input {
+    background-color: #ffffff;
+    color: #231832;
+    --unity-cursor-color: #231832;
+    --unity-selection-color: rgba(244, 195, 93, 0.28);
+}
+

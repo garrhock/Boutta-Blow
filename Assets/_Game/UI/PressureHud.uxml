@@ -1,17 +1,11 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Template name="MenuSettings" src="MenuSettings.uxml" />
     <Style src="PressureHud.uss" />
-    <ui:VisualElement name="pressure-hud" picking-mode="Ignore">
-        <ui:Label text="PRESSURE" picking-mode="Ignore" />
-        <ui:VisualElement name="pressure-track" picking-mode="Ignore">
-            <ui:VisualElement name="pressure-fill" picking-mode="Ignore" />
-        </ui:VisualElement>
-    </ui:VisualElement>
     <ui:Button name="sandbox-pause-button" tooltip="Pause menu" class="pause-hidden">
         <ui:VisualElement class="pause-icon-line" picking-mode="Ignore" />
         <ui:VisualElement class="pause-icon-line" picking-mode="Ignore" />
         <ui:VisualElement class="pause-icon-line" picking-mode="Ignore" />
     </ui:Button>
-    <ui:Label name="sandbox-countdown" class="pause-hidden" picking-mode="Ignore" />
     <ui:VisualElement name="pause-overlay" class="pause-hidden">
         <ui:VisualElement class="pause-card">
             <ui:VisualElement name="pause-main">
@@ -22,8 +16,7 @@
             </ui:VisualElement>
             <ui:VisualElement name="pause-options" class="pause-hidden">
                 <ui:Label text="SETTINGS" class="pause-heading" />
-                <ui:Toggle name="pause-timer" label="Show run timer" />
-                <ui:Toggle name="pause-countdown-toggle" label="Show countdown timer" />
+                <ui:Instance template="MenuSettings" />
                 <ui:Button name="pause-options-back" text="Back" />
             </ui:VisualElement>
             <ui:VisualElement name="pause-confirmation" class="pause-hidden">
@@ -33,4 +26,12 @@
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
+    <ui:VisualElement name="pressure-hud" picking-mode="Ignore">
+        <ui:Label text="PRESSURE" picking-mode="Ignore" />
+        <ui:VisualElement name="pressure-track" picking-mode="Ignore">
+            <ui:VisualElement name="pressure-fill" picking-mode="Ignore" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:Label name="sandbox-countdown" picking-mode="Ignore" />
+    <ui:Label name="resume-countdown" class="pause-hidden" picking-mode="Ignore" />
 </ui:UXML>
