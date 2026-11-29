@@ -1,0 +1,61 @@
+.menu-screen {
+    flex-grow: 1;
+    justify-content: center;
+    align-items: center;
+    background-color: #231832;
+}
+
+.menu-card {
+    width: 440px;
+    max-width: 92%;
+    padding: 26px;
+    background-color: #352347;
+    border-top-width: 5px;
+    border-top-color: #f4c35d;
+    color: #fff3e5;
+}
+
+.menu-title {
+    font-size: 38px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin-bottom: 6px;
+    white-space: normal;
+}
+
+.menu-subtitle {
+    margin-bottom: 16px;
+    font-size: 15px;
+    color: #e4d5eb;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.menu-card Button {
+    min-height: 48px;
+    margin-top: 8px;
+    font-size: 18px;
+    background-color: #563871;
+    color: #fff3e5;
+}
+
+.menu-card .menu-primary {
+    background-color: #f4c35d;
+    color: #231832;
+    -unity-font-style: bold;
+}
+
+.menu-card Button:hover,
+.menu-card Button:focus {
+    background-color: #ffe2a1;
+    color: #231832;
+}
+
+#menu-status {
+    margin-top: 12px;
+    white-space: normal;
+}
+
+.menu-hidden {
+    display: none;
+}

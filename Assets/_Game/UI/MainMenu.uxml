@@ -1,0 +1,20 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Template name="MenuSettings" src="MenuSettings.uxml" />
+    <Style src="MainMenu.uss" />
+    <ui:VisualElement class="menu-screen">
+        <ui:VisualElement class="menu-card">
+            <ui:VisualElement name="title-page">
+                <ui:Label text="BOUTTA BLOW" class="menu-title" />
+                <ui:Label text="Reach the upstairs restroom before time runs out." class="menu-subtitle" />
+                <ui:Button name="start-game" text="Start" class="menu-primary" />
+                <ui:Button name="open-settings" text="Settings" />
+                <ui:Label name="menu-status" class="menu-hidden" />
+            </ui:VisualElement>
+            <ui:VisualElement name="settings-page" class="menu-hidden">
+                <ui:Label text="Settings" class="menu-title" />
+                <ui:Instance template="MenuSettings" />
+                <ui:Button name="settings-back" text="Back" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
