@@ -15,7 +15,7 @@ namespace Game.UI.Editor
         private const string UiFolder = "Assets/_Game/UI/";
         private const string TitleScene = UiFolder + "MainMenu.unity";
         private const string GameplayHud = UiFolder + "GameplayHud.prefab";
-        private const string GameplayScene = "Assets/_Game/Scenes/Sandbox/Sandbox_Movement.unity";
+        private const string GameplayScene = "Assets/Scenes/MainScene.unity";
         private const string UiSandbox = "Assets/_Game/Scenes/Sandbox/Sandbox_UI.unity";
         private const string SetupRequest = "Library/BouttaBlowMainMenuSetup.pending";
         private const string EventFolder = "Assets/_Game/Core/EventAssets";
@@ -53,7 +53,7 @@ namespace Game.UI.Editor
             if (layout == null || panel == null ||
                 AssetDatabase.LoadAssetAtPath<SceneAsset>(GameplayScene) == null ||
                 AssetDatabase.LoadAssetAtPath<SceneAsset>(UiSandbox) == null)
-                throw new InvalidOperationException("Main menu setup requires its UI assets and both sandbox scenes.");
+                throw new InvalidOperationException("Main menu setup requires its UI assets, the gameplay scene, and the UI sandbox.");
 
             var title = GetOpenSceneOrLoad(TitleScene);
             if (!title.IsValid())
@@ -112,7 +112,7 @@ namespace Game.UI.Editor
                 throw new InvalidOperationException("Could not create the gameplay HUD prefab.");
 
             var serializedMenu = new SerializedObject(menu);
-            serializedMenu.FindProperty("_gameplayHud").objectReferenceValue = hud;
+            serializedMenu.FindProperty("_gameplayScene").stringValue = GameplayScene;
             serializedMenu.ApplyModifiedProperties();
             SaveScene(title, TitleScene);
 

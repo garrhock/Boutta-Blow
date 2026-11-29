@@ -13,6 +13,4 @@ MonoBehaviour:
   m_Name: SandboxPressureHudTuning
   m_EditorClassIdentifier: Game.UI::Game.UI.PressureHudTuning
   _urgentThreshold: 0.7
-  _visibleDuration: 1.25
-  _fadeDuration: 0.2
   _pulsePeriod: 1

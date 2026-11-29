@@ -1,8 +1,8 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="MenuSettings.uss" />
     <ui:VisualElement class="menu-setting">
-        <ui:Label text="Show Run Time" class="menu-setting-label" picking-mode="Ignore" />
-        <ui:Toggle name="show-run-time" tooltip="Show Run Time" />
+        <ui:Label text="Show Countdown" class="menu-setting-label" picking-mode="Ignore" />
+        <ui:Toggle name="show-countdown" tooltip="Show Countdown" />
     </ui:VisualElement>
     <ui:VisualElement class="menu-setting">
         <ui:Label text="Fullscreen" class="menu-setting-label" picking-mode="Ignore" />

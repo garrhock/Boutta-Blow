@@ -8,24 +8,24 @@ namespace Game.UI
     {
         private const string MasterVolumePreference = "BouttaBlow.MasterVolume";
         private const string FullscreenPreference = "BouttaBlow.Fullscreen";
-        private const string ShowRunTimePreference = "BouttaBlow.ShowRunTime";
+        private const string ShowCountdownPreference = "BouttaBlow.ShowCountdown";
 
-        private readonly Toggle _showRunTime;
+        private readonly Toggle _showCountdown;
         private readonly Toggle _fullscreen;
         private readonly SliderInt _masterVolume;
         private readonly IntegerField _masterVolumeValue;
-        private readonly Action _runTimeVisibilityChanged;
+        private readonly Action _countdownVisibilityChanged;
 
-        public static bool ShowRunTime => PlayerPrefs.GetInt(ShowRunTimePreference, 1) != 0;
+        public static bool ShowCountdown => PlayerPrefs.GetInt(ShowCountdownPreference, 1) != 0;
 
-        public MenuSettings(VisualElement page, Action runTimeVisibilityChanged = null)
+        public MenuSettings(VisualElement page, Action countdownVisibilityChanged = null)
         {
-            _runTimeVisibilityChanged = runTimeVisibilityChanged;
-            _showRunTime = page.Q<Toggle>("show-run-time");
+            _countdownVisibilityChanged = countdownVisibilityChanged;
+            _showCountdown = page.Q<Toggle>("show-countdown");
             _fullscreen = page.Q<Toggle>("fullscreen");
             _masterVolume = page.Q<SliderInt>("master-volume");
             _masterVolumeValue = page.Q<IntegerField>("master-volume-value");
-            _showRunTime.RegisterValueChangedCallback(OnShowRunTimeChanged);
+            _showCountdown.RegisterValueChangedCallback(OnShowCountdownChanged);
             _fullscreen.RegisterValueChangedCallback(OnFullscreenChanged);
             _masterVolume.RegisterValueChangedCallback(OnMasterVolumeChanged);
             _masterVolume.RegisterCallback<WheelEvent>(OnVolumeWheel);
@@ -35,7 +35,7 @@ namespace Game.UI
 
         public void Dispose()
         {
-            _showRunTime.UnregisterValueChangedCallback(OnShowRunTimeChanged);
+            _showCountdown.UnregisterValueChangedCallback(OnShowCountdownChanged);
             _fullscreen.UnregisterValueChangedCallback(OnFullscreenChanged);
             _masterVolume.UnregisterValueChangedCallback(OnMasterVolumeChanged);
             _masterVolume.UnregisterCallback<WheelEvent>(OnVolumeWheel);
@@ -45,7 +45,7 @@ namespace Game.UI
 
         public void Refresh()
         {
-            _showRunTime.SetValueWithoutNotify(ShowRunTime);
+            _showCountdown.SetValueWithoutNotify(ShowCountdown);
             _fullscreen.SetValueWithoutNotify(PlayerPrefs.GetInt(FullscreenPreference, Screen.fullScreen ? 1 : 0) != 0);
             var volume = Mathf.RoundToInt(AudioListener.volume * 100f);
             _masterVolume.SetValueWithoutNotify(volume);
@@ -58,10 +58,10 @@ namespace Game.UI
             PlayerPrefs.SetInt(FullscreenPreference, evt.newValue ? 1 : 0);
         }
 
-        private void OnShowRunTimeChanged(ChangeEvent<bool> evt)
+        private void OnShowCountdownChanged(ChangeEvent<bool> evt)
         {
-            PlayerPrefs.SetInt(ShowRunTimePreference, evt.newValue ? 1 : 0);
-            _runTimeVisibilityChanged?.Invoke();
+            PlayerPrefs.SetInt(ShowCountdownPreference, evt.newValue ? 1 : 0);
+            _countdownVisibilityChanged?.Invoke();
         }
 
         private void OnMasterVolumeChanged(ChangeEvent<int> evt)

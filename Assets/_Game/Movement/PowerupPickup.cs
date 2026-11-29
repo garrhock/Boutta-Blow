@@ -15,11 +15,10 @@ public sealed class PowerupPickup : MonoBehaviour {
     [SerializeField] private Kind _kind;
 
     private void OnTriggerEnter(Collider other) {
-        if (!gameObject.activeSelf) return;
+        if (!gameObject.activeSelf || !other.TryGetComponent<PlayerController>(out var player) ||
+            !player.CanCollectPickups) return;
 
         if (_kind == Kind.ExtraTime) {
-            if (other.gameObject.layer != LayerMask.NameToLayer("Player")) return;
-
             var channel = ExtraTimeCollectedChannel.Load();
             if (channel == null) {
                 Debug.LogError("Run Tools > Boutta Blow > Set Up Main Menu to create the extra-time event channel.", this);
@@ -31,7 +30,6 @@ public sealed class PowerupPickup : MonoBehaviour {
             return;
         }
 
-        if (!other.TryGetComponent<PlayerController>(out var player)) return;
         player.ApplyPowerup(_kind);
         if (_kind != Kind.PissPuddle) gameObject.SetActive(false);
     }

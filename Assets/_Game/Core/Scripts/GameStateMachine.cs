@@ -17,6 +17,9 @@ namespace Game.Core
         private float _previousTimeScale;
         private double _resumeAt;
 
+        public GameState State => _state;
+        public double ResumeAt => _resumeAt;
+
         private void OnEnable()
         {
             if (_pauseRequested == null || _resumeRequested == null || _gameStateChanged == null)
@@ -56,6 +59,22 @@ namespace Game.Core
             if (_state != GameState.Playing)
                 return;
 
+            SuspendGameplay();
+            SetState(GameState.Paused);
+        }
+
+        internal bool TryFinishRun(bool won)
+        {
+            if (_state != GameState.Playing)
+                return false;
+
+            SuspendGameplay();
+            SetState(won ? GameState.Won : GameState.Lost);
+            return true;
+        }
+
+        private void SuspendGameplay()
+        {
             _previousTimeScale = Time.timeScale;
             Time.timeScale = 0f;
 
@@ -72,8 +91,6 @@ namespace Game.Core
                     action.Disable();
                 }
             }
-
-            SetState(GameState.Paused);
         }
 
         private void BeginResume()
@@ -97,7 +114,7 @@ namespace Game.Core
         private void SetState(GameState state)
         {
             _state = state;
-            _gameStateChanged.Raise(state);
+            _gameStateChanged?.Raise(state);
         }
     }
 }

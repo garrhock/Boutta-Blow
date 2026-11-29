@@ -13,6 +13,7 @@ GameObject:
   - component: {fileID: 6563655370296092473}
   - component: {fileID: 6419080939440243203}
   - component: {fileID: 6718564532705445560}
+  - component: {fileID: 942430295242098649}
   m_Layer: 0
   m_Name: GameplayHud
   m_TagString: Untagged
@@ -102,3 +103,17 @@ MonoBehaviour:
   _pauseRequested: {fileID: 11400000, guid: 7db8467afe5477648a422b729c1e7988, type: 2}
   _resumeRequested: {fileID: 11400000, guid: 33c13523557eaec4a87389a6a2a64000, type: 2}
   _gameStateChanged: {fileID: 11400000, guid: df6b24ece6ef9414798d1d8caf4dfdff, type: 2}
+--- !u!114 &942430295242098649
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 989907167171829081}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8c2b1e38d199643d688c6ad07df18a40, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Game.Core::Game.Core.RunSession
+  _startingSeconds: 60
+  _extraTimeSeconds: 5

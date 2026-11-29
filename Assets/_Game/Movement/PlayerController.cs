@@ -179,6 +179,8 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     public bool IsMantling => _isMantling;
     public float MantleLedgeY => _mantleTarget.y;
     public bool HasUsedAirMove => _airKicksUsed > 0 || _isWallClinging || _hasWallKicked || _isMantling;
+    public bool CanCollectPickups => isActiveAndEnabled && _ragdollAnimator == null;
+    public Vector3 BodyPosition => _ragdollAnimator != null ? _ragdollAnimator.RagdollCameraAnchor : transform.position;
 
     public float ActionSpeed => Time.time < _fasterUntil ? FasterMultiplier : 1f;
     private float JumpHeightMultiplier => Time.time < _biggerJumpUntil ? BiggerJumpMultiplier : 1f;
@@ -261,6 +263,7 @@ public class PlayerController : MonoBehaviour, ICharacterController {
     private void Awake() {
         _timedPowerupApplied = Resources.Load<TimedPowerupAppliedChannel>(TimedPowerupAppliedChannel.ResourceName);
         _cameraTargetLocalPosition = _cameraTarget.localPosition;
+        _yaw = _cameraTarget.eulerAngles.y;
         _motor.CharacterController = this;
         _standingHeight = _motor.Capsule.height;
         _moveAction = InputSystem.actions.FindAction("Player/Move");
@@ -270,6 +273,11 @@ public class PlayerController : MonoBehaviour, ICharacterController {
         _crouchAction = InputSystem.actions.FindAction("Player/Crouch");
         Cursor.lockState = CursorLockMode.Locked;
         Cursor.visible = false;
+    }
+
+    private void Start() {
+        // The movement system persists across scene loads. Seed both poses before it interpolates this player.
+        _motor.SetPositionAndRotation(transform.position, transform.rotation);
     }
 
     private void Update() {

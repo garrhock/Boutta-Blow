@@ -8,8 +8,7 @@ namespace Game.UI
     [RequireComponent(typeof(UIDocument))]
     public sealed class MainMenu : MonoBehaviour
     {
-        [SerializeField] private string _gameplayScene = "Assets/_Game/Scenes/Sandbox/Sandbox_Movement.unity";
-        [SerializeField] private GameObject _gameplayHud;
+        [SerializeField] private string _gameplayScene = "Assets/Scenes/MainScene.unity";
 
         private VisualElement _root;
         private VisualElement _title;
@@ -80,12 +79,7 @@ namespace Game.UI
             }
 
             _start.SetEnabled(false);
-            var gameplayHud = _gameplayHud;
-            SceneManager.LoadSceneAsync(_gameplayScene).completed += _ =>
-            {
-                if (gameplayHud != null)
-                    Instantiate(gameplayHud);
-            };
+            SceneManager.LoadSceneAsync(_gameplayScene);
         }
     }
 }

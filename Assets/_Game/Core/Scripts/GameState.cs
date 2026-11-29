@@ -4,6 +4,8 @@ namespace Game.Core
     {
         Playing,
         Paused,
-        Resuming
+        Resuming,
+        Won,
+        Lost
     }
 }

@@ -1,78 +1,67 @@
 #pressure-hud {
     position: absolute;
-    left: 24px;
-    bottom: 24px;
-    width: 176px;
-    padding: 8px;
-    background-color: rgb(26, 28, 43);
-    color: rgb(255, 240, 208);
-    opacity: 0;
+    left: 20px;
+    bottom: 20px;
+    width: 196px;
+    max-width: 45%;
+    padding: 10px 12px;
+    background-color: rgba(35, 24, 50, 0.93);
+    color: #fff3e5;
+    border-radius: 6px;
 }
 
-#pressure-hud Label {
-    margin: 0 0 4px 0;
-    font-size: 12px;
+.pressure-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 7px;
+}
+
+.pressure-caption {
+    font-size: 11px;
+    letter-spacing: 1px;
     -unity-font-style: bold;
-    letter-spacing: 2px;
+}
+
+#sandbox-countdown {
+    font-size: 14px;
+    -unity-font-style: bold;
 }
 
 #pressure-track {
-    height: 8px;
-    background-color: rgb(75, 67, 84);
+    height: 6px;
+    background-color: #563871;
+    border-radius: 3px;
+    overflow: hidden;
 }
 
 #pressure-fill {
     height: 100%;
     width: 0;
-    background-color: rgb(255, 133, 90);
+    background-color: #f4c35d;
+}
+
+#pressure-fill.pressure-urgent {
+    background-color: #f28b73;
 }
 
 #sandbox-pause-button {
     position: absolute;
-    top: 16px;
-    left: 16px;
-    width: 44px;
-    height: 44px;
+    top: 20px;
+    right: 20px;
+    padding: 5px 12px;
     margin: 0;
-    padding: 0;
-    align-items: center;
-    justify-content: center;
+    font-size: 13px;
+    background-color: #352347;
+    color: #fff3e5;
+    border-width: 1px;
+    border-color: #735a86;
+    border-radius: 5px;
 }
 
-.pause-icon-line {
-    width: 20px;
-    height: 2px;
-    margin: 2px 0;
-    background-color: rgb(255, 240, 208);
-}
-
-#sandbox-pause-button,
 #sandbox-pause-button:hover,
-#sandbox-pause-button:focus,
-#sandbox-pause-button:active {
-    background-color: transparent;
-    border-width: 0;
-}
-
-#sandbox-pause-button:hover .pause-icon-line,
-#sandbox-pause-button:focus .pause-icon-line {
-    background-color: rgb(255, 133, 90);
-}
-
-#sandbox-countdown {
-    position: absolute;
-    top: 16px;
-    left: 50%;
-    translate: -50% 0;
-    padding: 8px;
-    -unity-text-align: middle-center;
-}
-
-.hud-readout {
-    color: rgb(255, 240, 208);
-    text-shadow: 1px 1px 2px black;
-    font-size: 18px;
-    -unity-font-style: bold;
+#sandbox-pause-button:focus {
+    background-color: #563871;
 }
 
 #resume-countdown {
@@ -80,26 +69,34 @@
     left: 50%;
     top: 50%;
     translate: -50% -50%;
-    color: rgb(255, 240, 208);
-    text-shadow: 2px 2px 4px black;
-    font-size: 64px;
+    min-width: 72px;
+    padding: 10px;
+    background-color: #352347;
+    color: #fff3e5;
+    border-radius: 8px;
+    font-size: 42px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
 }
 
 #powerup-notices {
     position: absolute;
-    top: 16px;
-    right: 16px;
+    top: 63px;
+    right: 20px;
     align-items: flex-end;
 }
 
-#powerup-notices Label {
-    margin: 0 0 4px;
+.hud-notice {
+    margin: 0 0 5px;
+    padding: 5px 9px;
+    background-color: rgba(35, 24, 50, 0.93);
+    color: #fff3e5;
+    border-radius: 4px;
+    font-size: 13px;
     -unity-text-align: middle-right;
 }
 
-#pause-overlay {
+.menu-overlay {
     position: absolute;
     left: 0;
     top: 0;
@@ -107,8 +104,8 @@
     bottom: 0;
     align-items: center;
     justify-content: center;
-    background-color: rgba(15, 16, 26, 0.82);
-    color: rgb(255, 240, 208);
+    background-color: rgba(22, 14, 34, 0.78);
+    color: #fff3e5;
 }
 
 .pause-hidden {
@@ -116,23 +113,46 @@
 }
 
 .pause-card {
-    width: 440px;
+    width: 352px;
     max-width: 90%;
-    padding: 20px;
-    background-color: rgb(26, 28, 43);
+    padding: 22px;
+    background-color: #352347;
     border-top-width: 4px;
-    border-top-color: rgb(255, 133, 90);
+    border-top-color: #f4c35d;
 }
 
 .pause-heading {
-    font-size: 24px;
+    font-size: 29px;
     -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
     margin-bottom: 12px;
 }
 
+#run-result-detail {
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin-bottom: 14px;
+    color: #e4d5eb;
+}
+
 .pause-card Button {
-    min-height: 34px;
-    margin-bottom: 6px;
+    min-height: 40px;
+    margin: 5px 0 0;
+    background-color: #563871;
+    color: #fff3e5;
+}
+
+.pause-card .pause-primary {
+    background-color: #f4c35d;
+    color: #231832;
+    -unity-font-style: bold;
+}
+
+.pause-card Button:hover,
+.pause-card Button:focus {
+    background-color: #ffe2a1;
+    color: #231832;
 }
 
 .pause-card Toggle {

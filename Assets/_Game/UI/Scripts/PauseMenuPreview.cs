@@ -9,8 +9,6 @@ namespace Game.UI
     [RequireComponent(typeof(UIDocument))]
     public sealed class PauseMenuPreview : MonoBehaviour
     {
-        private const int CountdownSeconds = 60;
-
         [SerializeField] private string _mainMenuScene;
         [SerializeField] private GameStateRequestChannel _pauseRequested;
         [SerializeField] private GameStateRequestChannel _resumeRequested;
@@ -27,21 +25,25 @@ namespace Game.UI
         private VisualElement _main;
         private VisualElement _settings;
         private VisualElement _confirmation;
-        private float _runElapsed;
+        private VisualElement _result;
+        private Label _resultTitle;
+        private Label _resultDetail;
+        private Button _retryButton;
+        private Button _titleButton;
+        private RunSession _run;
+        private GameStateMachine _machine;
+        private bool _leavingScene;
         private float _extraTimePopupEndsAt;
         private float _fasterPowerupEndsAt;
         private float _biggerJumpPowerupEndsAt;
         private int _fasterSeconds;
         private int _biggerJumpSeconds;
-        private int _countdownLimit = CountdownSeconds;
-        private int _elapsedSecond = -1;
+        private int _remainingSecond = -1;
         private int _resumeSecond;
-        private double _resumeAt;
         private bool _previewOpen;
         private CursorLockMode _previousCursorLock;
         private bool _previousCursorVisibility;
         private VisualElement _root;
-        private ExtraTimeCollectedChannel _extraTimeCollected;
         private TimedPowerupAppliedChannel _timedPowerupApplied;
         private PressureHudTuning _hudTuning;
 
@@ -58,6 +60,11 @@ namespace Game.UI
             _main = _overlay.Q("pause-main");
             _settings = _overlay.Q("pause-options");
             _confirmation = _overlay.Q("pause-confirmation");
+            _result = root.Q("run-result");
+            _resultTitle = _result.Q<Label>("run-result-title");
+            _resultDetail = _result.Q<Label>("run-result-detail");
+            _retryButton = _result.Q<Button>("run-retry");
+            _titleButton = _result.Q<Button>("run-title");
             _pauseButton = root.Q<Button>("sandbox-pause-button");
             _countdown = root.Q<Label>("sandbox-countdown");
             _extraTimePopup = root.Q<Label>("extra-time-popup");
@@ -66,9 +73,11 @@ namespace Game.UI
             _resumeCountdown = root.Q<Label>("resume-countdown");
             _settingsControls = new MenuSettings(_settings, RefreshTimers);
             _hudTuning = GetComponent<PressureHud>()?.Tuning;
-            _extraTimeCollected = ExtraTimeCollectedChannel.Load();
-            if (_extraTimeCollected != null)
-                _extraTimeCollected.Raised += OnExtraTimeCollected;
+            _machine = GetComponent<GameStateMachine>();
+            _run = GetComponent<RunSession>();
+            _countdown.EnableInClassList("pause-hidden", _run == null);
+            if (_run != null)
+                _run.ExtraTimeAdded += OnExtraTimeAdded;
             _timedPowerupApplied = Resources.Load<TimedPowerupAppliedChannel>(TimedPowerupAppliedChannel.ResourceName);
             if (_timedPowerupApplied != null)
                 _timedPowerupApplied.Raised += OnTimedPowerupApplied;
@@ -77,17 +86,19 @@ namespace Game.UI
             _pauseButton.clicked += OpenPreview;
             _root.RegisterCallback<KeyDownEvent>(OnKeyDown);
             _overlay.RegisterCallback<ClickEvent>(OnClick);
+            _result.RegisterCallback<ClickEvent>(OnClick);
         }
 
         private void OnDisable()
         {
             _overlay?.UnregisterCallback<ClickEvent>(OnClick);
+            _result?.UnregisterCallback<ClickEvent>(OnClick);
             _root?.UnregisterCallback<KeyDownEvent>(OnKeyDown);
             _settingsControls?.Dispose();
             if (_gameStateChanged != null)
                 _gameStateChanged.Raised -= OnGameStateChanged;
-            if (_extraTimeCollected != null)
-                _extraTimeCollected.Raised -= OnExtraTimeCollected;
+            if (_run != null)
+                _run.ExtraTimeAdded -= OnExtraTimeAdded;
             if (_timedPowerupApplied != null)
                 _timedPowerupApplied.Raised -= OnTimedPowerupApplied;
             PlayerPrefs.Save();
@@ -118,13 +129,12 @@ namespace Game.UI
             if (_resumeSecond > 0)
                 UpdateResumeCountdown();
 
-            if (!_previewOpen)
+            if (_machine != null && _machine.State == GameState.Playing)
             {
-                _runElapsed += Time.unscaledDeltaTime;
                 UpdateTimers();
                 UpdateTimedPowerup(_fasterPowerup, "Faster Powerup", _fasterPowerupEndsAt, ref _fasterSeconds);
                 UpdateTimedPowerup(_biggerJumpPowerup, "Bigger Jump Powerup", _biggerJumpPowerupEndsAt, ref _biggerJumpSeconds);
-                if (_extraTimePopupEndsAt > 0f && _runElapsed >= _extraTimePopupEndsAt)
+                if (_extraTimePopupEndsAt > 0f && Time.time >= _extraTimePopupEndsAt)
                 {
                     _extraTimePopupEndsAt = 0f;
                     _extraTimePopup.AddToClassList("pause-hidden");
@@ -152,36 +162,39 @@ namespace Game.UI
                 label.text = $"{title}   {remaining}s";
         }
 
-        private void OnExtraTimeCollected()
+        private void OnExtraTimeAdded(int bonus)
         {
             if (_hudTuning == null)
                 return;
 
-            var bonus = _hudTuning.ExtraTimePickupSeconds;
-            _countdownLimit = Mathf.Max(_countdownLimit, Mathf.FloorToInt(_runElapsed)) + bonus;
             RefreshTimers();
             _extraTimePopup.text = $"+{bonus} {(bonus == 1 ? "second" : "seconds")}";
             _extraTimePopup.RemoveFromClassList("pause-hidden");
-            _extraTimePopupEndsAt = _runElapsed + _hudTuning.ExtraTimePopupDuration;
+            _extraTimePopupEndsAt = Time.time + _hudTuning.ExtraTimePopupDuration;
         }
 
         private void UpdateTimers()
         {
-            var elapsed = Mathf.FloorToInt(_runElapsed);
-            if (elapsed == _elapsedSecond)
+            if (_run == null)
                 return;
 
-            _elapsedSecond = elapsed;
-            var remaining = Mathf.Max(0, _countdownLimit - elapsed);
-            var remainingText = $"Time Remaining: {remaining / 60:D2}:{remaining % 60:D2}";
-            _countdown.text = MenuSettings.ShowRunTime
-                ? $"{remainingText}\nRun Time: {elapsed / 60:D2}:{elapsed % 60:D2}"
-                : remainingText;
+            var remaining = Mathf.CeilToInt(_run.SecondsRemaining);
+            if (remaining == _remainingSecond)
+                return;
+
+            _remainingSecond = remaining;
+            _countdown.EnableInClassList("pause-hidden", !MenuSettings.ShowCountdown);
+            _countdown.text = FormatTime(remaining);
         }
+
+        private static string FormatTime(int seconds) => $"{seconds / 60:D2}:{seconds % 60:D2}";
+
+        private static string FormatFinishTime(int centiseconds) =>
+            $"{FormatTime(centiseconds / 100)}.{centiseconds % 100:D2}";
 
         private void RefreshTimers()
         {
-            _elapsedSecond = -1;
+            _remainingSecond = -1;
             UpdateTimers();
         }
 
@@ -205,17 +218,20 @@ namespace Game.UI
                     ShowPause();
                     break;
                 case GameState.Resuming:
-                    _resumeAt = Time.unscaledTimeAsDouble + GameStateMachine.ResumeCountdownSeconds;
                     _overlay.AddToClassList("pause-hidden");
                     _resumeCountdown.RemoveFromClassList("pause-hidden");
                     UpdateResumeCountdown();
+                    break;
+                case GameState.Won:
+                case GameState.Lost:
+                    ShowResult(state == GameState.Won);
                     break;
             }
         }
 
         private void UpdateResumeCountdown()
         {
-            var seconds = Mathf.Max(1, Mathf.CeilToInt((float)(_resumeAt - Time.unscaledTimeAsDouble)));
+            var seconds = Mathf.Max(1, Mathf.CeilToInt((float)(_machine.ResumeAt - Time.unscaledTimeAsDouble)));
             if (seconds == _resumeSecond)
                 return;
 
@@ -240,9 +256,12 @@ namespace Game.UI
             if (evt.keyCode != KeyCode.Escape)
                 return;
 
-            if (_previewOpen)
+            if (_machine == null)
+                return;
+
+            if (_machine.State == GameState.Paused)
                 _resumeRequested?.Raise();
-            else
+            else if (_machine.State == GameState.Playing)
                 OpenPreview();
 
             evt.StopPropagation();
@@ -273,20 +292,66 @@ namespace Game.UI
                 case "pause-confirm-exit":
                     if (!string.IsNullOrWhiteSpace(_mainMenuScene))
                     {
-                        if (!Application.CanStreamedLevelBeLoaded(_mainMenuScene))
-                        {
-                            Debug.LogError("Add the title scene to the active Build Profile.", this);
-                            break;
-                        }
-
-                        button.SetEnabled(false);
-                        SceneManager.LoadSceneAsync(_mainMenuScene);
+                        if (LoadScene(_mainMenuScene))
+                            button.SetEnabled(false);
                         break;
                     }
 
                     _resumeRequested?.Raise();
                     break;
+                case "run-retry":
+                    if (LoadScene(SceneManager.GetActiveScene().path))
+                        DisableResultButtons();
+                    break;
+                case "run-title":
+                    if (LoadScene(_mainMenuScene))
+                        DisableResultButtons();
+                    break;
             }
+        }
+
+        private bool LoadScene(string path)
+        {
+            if (_leavingScene)
+                return false;
+
+            if (!Application.CanStreamedLevelBeLoaded(path))
+            {
+                Debug.LogError($"Add {path} to the active Build Profile.", this);
+                return false;
+            }
+
+            _leavingScene = true;
+            SceneManager.LoadSceneAsync(path);
+            return true;
+        }
+
+        private void DisableResultButtons()
+        {
+            _retryButton.SetEnabled(false);
+            _titleButton.SetEnabled(false);
+        }
+
+        private void ShowResult(bool won)
+        {
+            _resumeSecond = 0;
+            _resumeCountdown.AddToClassList("pause-hidden");
+            _pauseButton.AddToClassList("pause-hidden");
+            _overlay.AddToClassList("pause-hidden");
+            UpdateTimers();
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+            _resultTitle.text = won ? "You made it!" : _run.SecondsRemaining <= 0f ? "Time’s up" : "Run ended";
+            if (won)
+            {
+                var time = FormatFinishTime(_run.FinishTimeCentiseconds);
+                var record = _run.IsPersonalBest ? "New best!" : $"Best {FormatFinishTime(_run.BestTimeCentiseconds)}";
+                _resultDetail.text = $"Finished in {time}\n{record}";
+            }
+            else
+                _resultDetail.text = _run.SecondsRemaining <= 0f ? "Try another run." : "You fell off the course.";
+            _result.RemoveFromClassList("pause-hidden");
+            _retryButton.Focus();
         }
 
         private void ClosePreview()
