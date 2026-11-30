@@ -67,6 +67,6 @@
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "Boutta-Blow.slnx",
+    "dotnet.defaultSolution": "Boutta Blow.slnx",
     "dotnet.enableWorkspaceBasedDevelopment": false
 }
